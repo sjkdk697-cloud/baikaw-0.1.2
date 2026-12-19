@@ -52,6 +52,7 @@ canvas#c{position:fixed;left:0;top:0;image-rendering:pixelated;image-rendering:c
 .lockrow div{width:52px}.lockrow button{display:block;width:100%;font:inherit;background:#2a2218;color:var(--paper);border:2px solid #7a6a4a;padding:4px 0;cursor:pointer;font-size:18px}
 .lockrow b{display:block;font-size:32px;padding:6px 0;background:#000;border:2px solid #7a6a4a;margin:4px 0;color:var(--glow)}
 .red{color:#ff6b6b}
+#dport{position:absolute;left:10px;top:-108px;width:96px;height:96px;image-rendering:pixelated;border:3px solid var(--paper);box-shadow:0 0 0 3px var(--ink),4px 4px 0 3px rgba(0,0,0,.6);background:#2a2036;display:none}
 .sw{display:inline-block;width:34px;height:34px;margin:3px;border:3px solid #5a5040;cursor:pointer;vertical-align:middle}
 .sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--glow)}
 .opt{display:inline-block;margin:3px;padding:6px 12px;border:2px solid #5a5040;cursor:pointer;font-size:14px;background:#1a1520}
@@ -71,7 +72,7 @@ canvas#c{position:fixed;left:0;top:0;image-rendering:pixelated;image-rendering:c
 </div>
 <div id="banner"></div>
 <div id="touch"><div id="joyHint">แตะค้าง<br>แล้วลาก<br>เพื่อเดิน</div><div id="joyBase"><div id="joyKnob"></div></div><div id="actBtn">ดู</div></div>
-<div id="dlg" class="px"><div id="dname"></div><div id="dtext"></div><div id="dnext">▼</div></div>
+<div id="dlg" class="px"><canvas id="dport" width="32" height="32"></canvas><div id="dname"></div><div id="dtext"></div><div id="dnext">▼</div></div>
 <div id="choices"></div>
 <div id="ui"><div class="box px" id="uibox"></div></div>
 <div id="fade"></div><div id="flash"></div>
@@ -86,6 +87,30 @@ const TS=16, DX=[0,-1,0,1], DY=[1,0,-1,0]; // dir: 0 down,1 left,2 up,3 right
 const U=['','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'];
 function tn(n){if(n>=100)return'ร้อย';if(n<=0)return'ศูนย์';const u=n%10,t=(n/10)|0;let s='';if(t===1)s='สิบ';else if(t===2)s='ยี่สิบ';else if(t>2)s=U[t]+'สิบ';if(u===1&&t>0)s+='เอ็ด';else s+=U[u];return s}
 
+/* ---------- language ---------- */
+let LANG='th';try{LANG=localStorage.getItem('sonhaep_lang')||'th'}catch(e){}
+const L=(th,en)=>LANG==='en'?en:th;
+const EN=[];let ENS=false;
+function addEN(a){for(const p of a)EN.push(p);ENS=false}
+const NAMES={'ใบข้าว':'Baikhao','แม่':'Mom','ยายแก้ว':'Granny Kaew','ตาสอน':'Grandpa Sorn','ป้าจันทร์':'Aunt Chan','ข้าวปั้น':'Khaopun','ป้าเอี้ยง':'Aunt Iang','หลวงตาทอง':'Abbot Thong','ยายสร้อย':'Granny Soi','ป้าบัว':'Aunt Bua','ตาเฉย':'Grandpa Choei','ต้อม':'Tom','พยาบาล':'Nurse','ตำรวจ':'Police officer','หญิงชรา':'Old woman','เสียงในสาย':'Voice on the line'};
+function trLine(s){
+  if(!ENS){EN.sort((a,b)=>b[0].length-a[0].length);ENS=true}
+  const mk=s.slice(0,2);
+  if(mk==='• '||mk==='☑ '||mk==='☐ '){const q=trLine(s.slice(2));return q===null?null:mk+q}
+  for(const p of EN)if(s.startsWith(p[0]))return p[1];
+  return null;
+}
+function trLines(s){if(LANG!=='en'||!s)return s;return s.split('\n').map(l=>{if(!l)return l;const q=trLine(l);return q===null?l:q}).join('\n')}
+function tr(s){
+  if(LANG!=='en'||!s)return s;
+  let m;
+  if(/^ได้รับ: /.test(s)){const r=s.replace(/^ได้รับ: /,''),q=trLine(r);return 'Got: '+(q===null?r:q)}
+  if(m=s.match(/^หาของ 4 อย่างให้ยายสร้อย \((\d)\/4\)/))return 'Find the 4 items for Granny Soi ('+m[1]+'/4) — check the clues in the ☰ menu';
+  if(m=s.match(/^เดินสำรวจบ้านในฝัน \((\d)\/4\)/))return 'Explore the house in the dream ('+m[1]+'/4)';
+  if(/^“ต้องมี /.test(s))return 'Need: '+s.replace(/^“ต้องมี /,'').replace(/”$/,'').split(' กับ ').map(x=>{const q=trLine(x);return q===null?x:q}).join(', ');
+  if(s.startsWith('• ')||s.startsWith('☑ ')||s.indexOf('\n• ')>=0)return trLines(s);
+  const r=trLine(s);return r===null?s:r;
+}
 /* ---------- save ---------- */
 const SAVE_KEY='sonhaep_save_v1';let MEMSAVE=null;
 const Store={
@@ -485,8 +510,33 @@ function pressAct(){
 
 /* ---------- dialogue ---------- */
 const dlg=$('dlg'),dname=$('dname'),dtext=$('dtext');
-function say(name,text){return new Promise(res=>{G.dlgOpen=true;dlg.style.display='block';dname.textContent=name||'';dname.style.display=name?'block':'none';dtext.style.fontStyle=name?'normal':'italic';dtext.style.color=name?'':'#c9c2d8';dtext.textContent='';$('dnext').style.visibility='hidden';typing={full:text,i:0,res,done:false,last:0}})}
-function hideDlg(){dlg.style.display='none';G.dlgOpen=false}
+function say(name,text){showPortrait(name);name=LANG==='en'?(NAMES[name]||name):name;text=tr(text);return new Promise(res=>{G.dlgOpen=true;dlg.style.display='block';dname.textContent=name||'';dname.style.display=name?'block':'none';dtext.style.fontStyle=name?'normal':'italic';dtext.style.color=name?'':'#c9c2d8';dtext.textContent='';$('dnext').style.visibility='hidden';typing={full:text,i:0,res,done:false,last:0}})}
+function shade(h,a){const n=parseInt(h.slice(1),16);let r=(n>>16)&255,g=(n>>8)&255,b=n&255;const f=a>0?255:0,p=Math.abs(a);r=Math.round(r+(f-r)*p);g=Math.round(g+(f-g)*p);b=Math.round(b+(f-b)*p);return'#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1)}
+function drawPortrait(){
+  const cv=$('dport'),c=cv.getContext('2d');c.clearRect(0,0,32,32);
+  const R=(col,x,y,w,h)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+  const H=LOOK.hair,Hd=shade(H,-.35),Hl=shade(H,.3),S=LOOK.skin,Ss=shade(S,-.14),T=LOOK.top,st=LOOK.style;
+  for(let y=0;y<32;y++)R(y%2?'#2a2036':'#2e2440',0,y,32,1);
+  R('rgba(255,217,138,.08)',4,4,24,24);
+  if(st==='long'){R(Hd,6,6,20,25);R(Hd,5,12,2,18);R(Hd,25,12,2,18)}
+  else if(st==='tail'){R(Hd,7,6,18,12);R(Hd,22,14,5,13);R(Hd,23,26,3,3);R('#c33',22,13,5,1)}
+  else if(st==='braid'){R(Hd,7,6,18,13);R(Hd,6,16,4,15);R(Hd,22,16,4,15);R('#c33',6,28,4,1);R('#c33',22,28,4,1);R(Hl,7,18,1,10);R(Hl,23,18,1,10)}
+  else if(st==='bun'){R(Hd,7,6,18,12);R(H,12,0,8,6);R(Hl,13,1,3,1);R(Hd,11,5,10,2)}
+  else R(Hd,6,7,20,14);
+  R(T,3,27,26,5);R(T,5,25,22,3);R(shade(T,-.2),3,30,26,2);
+  R(Ss,13,21,6,6);R(S,14,22,4,4);R(Ss,13,25,6,2);R(S,14,26,4,2);
+  const w=[5,6,7,7,8,8,8,8,8,7,7,6,5,4];
+  for(let i=0;i<w.length;i++){const y=8+i,ww=w[i];R(S,16-ww,y,ww*2,1);R(Ss,16-ww,y,1,1);R(Ss,15+ww,y,1,1)}
+  R('rgba(255,120,120,.22)',9,17,3,2);R('rgba(255,120,120,.22)',20,17,3,2);
+  for(const ex of[10,19]){R('#fff',ex,14,4,3);R('#3a2418',ex+1,14,2,3);R('#120a08',ex+1,15,2,1);R('#fff',ex+1,14,1,1);R('#120a08',ex-1,13,6,1);R(Hd,ex,11,4,1)}
+  R(Ss,16,17,1,2);R('#c0605a',14,20,4,1);R('#e08a82',15,20,2,1);R(Ss,15,21,2,1);
+  R(H,7,5,18,5);R(H,6,7,3,10);R(H,23,7,3,10);R(H,8,9,5,2);R(H,19,9,5,2);R(Hd,13,8,6,1);R(H,10,9,3,2);R(H,19,9,3,2);
+  R(Hl,10,6,6,1);R(Hl,18,7,4,1);R(Hl,7,9,1,5);R(Hl,24,9,1,4);
+  if(st==='short'){R(H,6,15,3,6);R(H,23,15,3,6);R(Hd,6,19,3,2);R(Hd,23,19,3,2)}
+  if(st==='long'){R(H,5,15,3,14);R(H,24,15,3,14);R(Hl,6,17,1,9);R(Hl,25,17,1,9)}
+}
+function showPortrait(name){const el=$('dport');if(name==='ใบข้าว'){drawPortrait();el.style.display='block'}else el.style.display='none'}
+function hideDlg(){dlg.style.display='none';G.dlgOpen=false;$('dport').style.display='none'}
 async function D(...lines){for(const l of lines){const i=l.indexOf('|');await say(i>0?l.slice(0,i):'',i>0?l.slice(i+1):l)}hideDlg()}
 function tickTyping(dt){
   if(!typing||typing.done)return;
@@ -497,18 +547,18 @@ function tickTyping(dt){
 function markSel(){[...$('choices').children].forEach((b,i)=>b.classList.toggle('sel',i===CH.sel))}
 function pick(i){const r=CH.res;CH=null;$('choices').style.display='none';hideDlg();r(i)}
 function ask(q,opts){return new Promise(res=>{
-  if(q){G.dlgOpen=true;dlg.style.display='block';dname.style.display='none';dtext.style.fontStyle='italic';dtext.style.color='#c9c2d8';dtext.textContent=q;$('dnext').style.visibility='hidden'}
-  const ch=$('choices');ch.innerHTML='';opts.forEach((o,i)=>{const b=document.createElement('button');b.className='px';b.textContent=(i+1)+'. '+o;b.onclick=ev=>{ev.stopPropagation();pick(i)};ch.appendChild(b)});
+  if(q){G.dlgOpen=true;dlg.style.display='block';dname.style.display='none';dtext.style.fontStyle='italic';dtext.style.color='#c9c2d8';dtext.textContent=tr(q);$('dnext').style.visibility='hidden'}
+  const ch=$('choices');ch.innerHTML='';opts.forEach((o,i)=>{const b=document.createElement('button');b.className='px';b.textContent=(i+1)+'. '+tr(o);b.onclick=ev=>{ev.stopPropagation();pick(i)};ch.appendChild(b)});
   ch.style.display='flex';CH={n:opts.length,sel:0,res};markSel();
 })}
 
 /* ---------- overlays ---------- */
 function uiShow(html){$('ui').style.background='';G.ui=true;$('uibox').innerHTML=html;$('ui').style.display='flex'}
 function uiHide(){G.ui=false;$('ui').style.display='none'}
-function note(title,body){return new Promise(res=>{uiShow(`<h2>${title}</h2><div class="paper">${body}</div><button class="btn px" id="uok">ปิด</button>`);$('uok').onclick=()=>{uiHide();res()};SFX.chime()})}
+function note(title,body){return new Promise(res=>{uiShow(`<h2>${tr(title)}</h2><div class="paper">${tr(body)}</div><button class="btn px" id="uok">${L('ปิด','Close')}</button>`);$('uok').onclick=()=>{uiHide();res()};SFX.chime()})}
 function codeLock(len,ans,title){return new Promise(res=>{
   const v=Array(len).fill(0);
-  const draw=()=>{uiShow(`<h2>${title||'กุญแจรหัส'}</h2><p class="dim">กดลูกศรเพื่อหมุนตัวเลข</p><div class="lockrow">${v.map((d,i)=>`<div><button data-u="${i}">▲</button><b>${d}</b><button data-d="${i}">▼</button></div>`).join('')}</div><button class="btn px" id="lgo">ลองเปิด</button><button class="btn px" id="lno">ปิด</button>`);
+  const draw=()=>{uiShow(`<h2>${tr(title||'กุญแจรหัส')}</h2><p class="dim">${L('กดลูกศรเพื่อหมุนตัวเลข','Press the arrows to turn the digits')}</p><div class="lockrow">${v.map((d,i)=>`<div><button data-u="${i}">▲</button><b>${d}</b><button data-d="${i}">▼</button></div>`).join('')}</div><button class="btn px" id="lgo">${L('ลองเปิด','Try to open')}</button><button class="btn px" id="lno">${L('ปิด','Close')}</button>`);
     $('uibox').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{v[+b.dataset.u]=(v[+b.dataset.u]+1)%10;SFX.blip(2);draw()});
     $('uibox').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{v[+b.dataset.d]=(v[+b.dataset.d]+9)%10;SFX.blip(1);draw()});
     $('lgo').onclick=()=>{const ok=v.join('')===ans;uiHide();SFX[ok?'good':'bad']();res(ok)};$('lno').onclick=()=>{uiHide();res(null)}};draw()})}
@@ -527,8 +577,8 @@ function menuUI(){
 }
 
 /* ---------- hud / fx ---------- */
-function setQuest(t){G.quest=t;$('quest').textContent=t?'◆ '+t:'';$('quest').style.display=t?'block':'none'}
-function refreshItems(){$('items').innerHTML=G.items.filter(i=>ITEMS[i]).map(i=>`<span title="${ITEMS[i][0]}">${ITEMS[i][1]}</span>`).join('')}
+function setQuest(t){G.quest=t;$('quest').textContent=t?'◆ '+tr(t):'';$('quest').style.display=t?'block':'none'}
+function refreshItems(){$('items').innerHTML=G.items.filter(i=>ITEMS[i]).map(i=>`<span title="${tr(ITEMS[i][0])}">${ITEMS[i][1]}</span>`).join('')}
 const has=i=>G.items.includes(i);
 function give(i,quiet){if(!has(i)){G.items.push(i);refreshItems()}if(!quiet){SFX.pick();banner('ได้รับ: '+ITEMS[i][0],'',2200)}}
 function take(i){G.items=G.items.filter(x=>x!==i);refreshItems()}
@@ -537,9 +587,9 @@ async function fade(to,ms){const f=$('fade');f.style.transition=`opacity ${ms||6
 function flash(ms){const f=$('flash');f.style.transition='none';f.style.opacity=.9;requestAnimationFrame(()=>{f.style.transition=`opacity ${ms||300}ms`;f.style.opacity=0})}
 function shake(s){G.shake=s||.5}
 let bannerT=0;
-function banner(t,sub,ms){const b=$('banner');b.innerHTML=t+(sub?`<small>${sub}</small>`:'');b.style.opacity=1;clearTimeout(bannerT);bannerT=setTimeout(()=>b.style.opacity=0,ms||3200)}
+function banner(t,sub,ms){t=tr(t);sub=tr(sub);const b=$('banner');b.innerHTML=t+(sub?`<small>${sub}</small>`:'');b.style.opacity=1;clearTimeout(bannerT);bannerT=setTimeout(()=>b.style.opacity=0,ms||3200)}
 let subT=0;
-function subtitle(t,ms){const s=$('sub');s.textContent=t;s.style.opacity=1;clearTimeout(subT);subT=setTimeout(()=>s.style.opacity=0,ms||1200)}
+function subtitle(t,ms){const s=$('sub');s.textContent=tr(t);s.style.opacity=1;clearTimeout(subT);subT=setTimeout(()=>s.style.opacity=0,ms||1200)}
 function showScene(n,arg){G.scene=n;G.sceneT=0;G.sceneN=arg||0}
 function hideScene(){G.scene=null}
 const wait=sleep;
@@ -694,7 +744,7 @@ function canSee(g){
 function updateGhost(dt){
   const g=G.ghost;if(!g||g.st==='dormant'){A.heart*=.9;return}
   g.t+=dt;const p=G.p,d=Math.hypot(g.x-p.x,g.y-p.y);
-  g.ct+=dt;if(g.ct>1.15){g.ct=0;g.cnt++;if(d<190){subtitle('… '+tn(g.cnt)+' …',1000);if(g.cnt%4===0)SFX.whisper()}
+  g.ct+=dt;if(g.ct>1.15){g.ct=0;g.cnt++;if(d<190){subtitle('… '+(LANG==='en'?g.cnt:tn(g.cnt))+' …',1000);if(g.cnt%4===0)SFX.whisper()}
     if(g.cnt>=100){g.cnt=0;g.aggro=9;subtitle('… ร้อย … พร้อมหรือยัง …',2600);SFX.scare();shake(.4)}}
   if(g.aggro>0)g.aggro-=dt;
   const see=canSee(g);
@@ -721,15 +771,15 @@ function updateGhost(dt){
   const chasing=g.st==='chase'&&!G.hid||(G.hid&&G.hid.known);
   if(chasing!==G.chasing){G.chasing=chasing;A.setMode(chasing?'chase':(G.map.music||'none'))}
   A.heart=clamp(1-d/170,0,1)*(chasing?1:.75);
-  if(G.hid&&G.hid.known&&Math.hypot(g.x-(G.hid.x*16+G.hid.w*8),g.y-(G.hid.y*16+G.hid.h*8))<13&&G.grace<=0)die('found');
-  else if(!G.hid&&d<8&&G.grace<=0&&g.st!=='dormant')die('caught');
+  if(G.hid&&G.hid.known&&Math.hypot(g.x-(G.hid.x*16+G.hid.w*8),g.y-(G.hid.y*16+G.hid.h*8))<13&&G.grace<=0&&!g.noKill&&G.map.id!=='hospital')die('found');
+  else if(!G.hid&&d<8&&G.grace<=0&&g.st!=='dormant'&&!g.noKill&&G.map.id!=='hospital')die('caught');
 }
 const DEATHS=['ใบข้าวนับไม่ถึงร้อย','มันซ่อนไม่เก่งหรอก แต่มันหาเก่งมาก','เสียงนับเลขหยุดลง… แล้วมันก็เริ่มต้นใหม่','ความมืดไม่ได้ใจดีเท่าอ้อมกอดของแม่','อย่าวิ่งต่อหน้ามัน — ลองหาที่ซ่อนก่อนที่มันจะเห็น'];
 async function die(cause){
   if(G.dead)return;G.dead=true;G.busy=true;G.hid=null;$('hide').style.opacity=0;A.heart=0;A.setMode('none');A.set({});hideDlg();
   SFX.scare();shake(1);flash(250);showScene('ghostface');await sleep(1500);SFX.death();await fade(1,500);hideScene();
   await fade(0,1);
-  uiShow(`<h2 class="red">… เจอแล้ว …</h2><p>${DEATHS[(Math.random()*DEATHS.length)|0]}</p><button class="btn px" id="dRe">ลองใหม่จากจุดบันทึกล่าสุด</button><p class="dim">เกมบันทึกอัตโนมัติทุกครั้งที่เข้าฉากใหม่และเก็บของได้ · กด ☰ เพื่อบันทึกเองได้ทุกเมื่อ</p>`);$('ui').style.background='#000';
+  uiShow(`<h2 class="red">${L('… เจอแล้ว …','… Found you …')}</h2><p>${tr(DEATHS[(Math.random()*DEATHS.length)|0])}</p><button class="btn px" id="dRe">${L('ลองใหม่จากจุดบันทึกล่าสุด','Retry from the last save')}</button><p class="dim">${L('เกมบันทึกอัตโนมัติทุกครั้งที่เข้าฉากใหม่และเก็บของได้ · กด ☰ เพื่อบันทึกเองได้ทุกเมื่อ','The game autosaves when you enter a new area or pick up an item · press ☰ to save any time')}</p>`);$('ui').style.background='#000';
   await new Promise(r=>{$('dRe').onclick=r});uiHide();await fade(1,1);
   const ok=await loadGame();if(!ok){const d=MAPS[G.mapId],s=d.start||[2,2,0];await enterMap(G.mapId,s[0],s[1],s[2])}
   G.dead=false;await fade(0,600);G.busy=false;
@@ -754,9 +804,9 @@ function update(dt){
     updateGhost(dt);
     G.target=G.busy?null:(G.hid?null:findTarget());
     if(G.hid){G.ht+=dt;G.hc=Math.min(100,Math.floor(G.ht*7));const g=G.ghost,near=g&&Math.hypot(g.x-G.p.x,g.y-G.p.y)<60;
-      $('hide').innerHTML=`นับ ${tn(G.hc)}…<small>${near?'อย่าหายใจ… มันอยู่ใกล้มาก':'กดเว้นวรรค / แตะปุ่ม เพื่อออกจากที่ซ่อน'}</small>`}
+      $('hide').innerHTML=`${L('นับ ','Counting ')}${LANG==='en'?G.hc:tn(G.hc)}…<small>${near?L('อย่าหายใจ… มันอยู่ใกล้มาก','Do not breathe… it is very close'):L('กดเว้นวรรค / แตะปุ่ม เพื่อออกจากที่ซ่อน','Press Space / tap the button to leave your hiding spot')}</small>`}
   }else{G.target=null;G.noise=0}
-  $('actBtn').classList.toggle('on',!!G.target||!!G.hid);$('actBtn').textContent=G.hid?'ออก':'ดู';
+  $('actBtn').classList.toggle('on',!!G.target||!!G.hid);$('actBtn').textContent=G.hid?L('ออก','Leave'):L('ดู','Look');
   if(G.map.def.tick&&!G.busy)G.map.def.tick(dt);
   updateCam(.14);
 }
@@ -1223,8 +1273,8 @@ build(m){
     await note('สมุดบันทึกของใบข้าว','มีคืนหนึ่งหนูถามแม่ว่า\n“ถ้าแม่หลงล่ะ”\n\nแม่ตอบว่า “งั้นหนูก็ต้องเป็นคนมาหาแม่”\n\nหนูเลยตั้งใจไว้ตั้งแต่ตอนนั้น\nว่าถ้าวันไหนแม่หลง\nหนูจะเป็นคนไปหา\nให้ได้');await afterMemory()}});
   m.o('wardrobe',14,3,{act:async()=>{
     if(F.dEve&&!F.d_hid){await wardrobeScene();return}if(F.d_rule){await D('(ตู้เสื้อผ้าไม้เก่า กลิ่นแป้งฝุ่นกับกลิ่นแม่)');return}
-    await D('แม่|“มานี่ลูก แม่สอนกติกาซ่อนแอบแบบใหม่ให้”','แม่|“วันไหนที่แม่บอกว่า ‘ซ่อน’ หนูต้องเข้าตู้ไปเงียบ ๆ แล้วนับ ห้ามออกจนกว่าแม่จะมาเปิดเอง ไม่ว่าจะได้ยินอะไร”','ใบข้าว|“ถ้าได้ยินเสียงแม่ร้องล่ะ”','แม่|“แม่ไม่ร้องหรอก แม่เก่งซ่อนแอบจะตาย”');F.d_rule=1;SFX.chime();
-    await note('สมุดบันทึกของใบข้าว','หนูจำกติกานั้นได้แม่นกว่าเนื้อเพลง\n\nเมื่อมีเสียงหนัก ๆ หน้าบ้าน\nให้ซ่อน\nเมื่อมีเสียงอะไรแตก\nให้นับ\n\nเมื่อไม่มีเสียงแม่ร้อง\nให้เชื่อว่าแม่ไม่เป็นไร');await afterMemory()}});
+    await D('แม่|“มานี่ลูก แม่สอนกติกาซ่อนแอบแบบใหม่ให้”','แม่|“วันไหนที่แม่บอกว่า ‘ซ่อน’ หนูต้องเข้าตู้ไปเงียบ ๆ แล้วฮัมเพลงของเราในใจ ห้ามออกจนกว่าแม่จะมาเปิดเอง ไม่ว่าจะได้ยินอะไร”','ใบข้าว|“ถ้าได้ยินเสียงแม่ร้องล่ะ”','แม่|“แม่ไม่ร้องหรอก แม่เก่งซ่อนแอบจะตาย”');F.d_rule=1;SFX.chime();
+    await note('สมุดบันทึกของใบข้าว','หนูจำกติกานั้นได้แม่นกว่าเนื้อเพลง\n\nเมื่อมีเสียงหนัก ๆ หน้าบ้าน\nให้ซ่อน\nเมื่อมีเสียงอะไรแตก\nให้ฮัมเพลง\n\nเมื่อไม่มีเสียงแม่ร้อง\nให้เชื่อว่าแม่ไม่เป็นไร');await afterMemory()}});
   m.npc('mom',8,4,{pal:PAL.mom,dir:0,act:async()=>{
     if(F.dEve&&!F.d_hid){await blocked();return}
     if(F.d_hid){await D('แม่|“มานี่ลูก ให้แม่กอดหน่อย”');return}
@@ -1262,10 +1312,10 @@ build(m){
   for(const x of[13,22])m.o('door',x,3);
   m.o('bench',13,6,{w:2});m.o('wardrobe',11,4);m.o('bench',20,6);m.o('wardrobe',24,4);
   m.o('box',19,4,{w:3,c:'#c8d0cc',c2:'#8e9b98'});
-  m.o('phone',22,4,{act:async()=>{
+  m.o('phone',10,4,{act:async()=>{
     if(F.hMorning){await D('โทรศัพท์เครื่องสีงาช้าง สายโทรศัพท์ถูกตัดขาดตั้งแต่เมื่อไหร่ไม่รู้ ปลายสายขาดเรียบเหมือนโดนกรรไกร');return}
     if(!F.hPhone){await D('โทรศัพท์เครื่องสีงาช้างบนเคาน์เตอร์');return}
-    if(F.hAnswered)return;F.hAnswered=1;clearInterval(phoneTimer);
+    if(F.hAnswered)return;F.hAnswered=1;clearInterval(phoneTimer);await phoneScene();return;
     await D('เธอยกหูโทรศัพท์ขึ้นช้า ๆ','ใบข้าว|“…ฮัลโหล”','เสียงซ่า… แล้วมีเสียงเด็กผู้หญิงนับเลขอยู่ปลายสาย','เสียงในสาย|“…เก้าสิบสี่… เก้าสิบห้า… เก้าสิบหก…”','ใบข้าว|“ใครคะ… ใครอยู่ตรงนั้น”','เสียงในสาย|“…เก้าสิบเจ็ด… เก้าสิบแปด… เก้าสิบเก้า…”');
     SFX.scare();flash(250);shake(.8);G.map.dark=.84;G.map.tint='2,4,8';A.setMode('chase');A.set({drone:.7});
     await D('ไฟทั้งทางเดินดับพร้อมกัน','เสียงฝีเท้าเปียก ๆ ดังมาจากทางห้องคนไข้ — ประตูห้องปิดดังปัง!','ใบข้าว|“…อย่านะ”');
@@ -1284,7 +1334,7 @@ onEnter(){
   if(F.hPhone&&!F.hAnswered&&!F.hMorning)startPhone();
   if(F.hChase&&!F.nurseDone&&!F.hMorning){G.map.dark=.84;G.map.tint='2,4,8';A.setMode('chase');spawnGhost(10,5,{st:'chase',sp:60,sight:120,patrol:[[12,5],[18,5]]})}
 },
-tick(){if(F.hChase&&!F.nurseDone&&G.p.x>23*16){F.nurseDone=1;run(nurseScene)}}});
+tick(){if(F.hChase&&!F.nurseDone&&G.p.x>24.4*16){F.nurseDone=1;run(nurseScene)}}});
 
 /* ================= STORY 5 : the far village / forest / the house ================= */
 const clueCount=()=>['v2a','v2b','v2c'].filter(k=>F[k]).length;
@@ -1384,7 +1434,7 @@ async function finale(){
   await D('ตำรวจ|“ยายครับ ยายทำอะไรอยู่”','หญิงชรา|“ชู่… เบา ๆ นะพ่อ ลูกฉันเขาซ่อนแอบอยู่”','เธอลูบผมศพนั้น และยิ้มอย่างอ่อนโยน','หญิงชรา|“ฉันต้องนับให้ถึงร้อยก่อน แล้วจะไปหาเขา”','“…เก้าสิบแปด”','“…เก้าสิบเก้า”','เช้าวันนั้น ยายหลับไปทั้งที่ยังกอดลูกอยู่ และไม่ตื่นขึ้นมาอีก');
   SFX.scratch();await D('บนผนังข้างตัวเธอ ใต้รอยเล็บเก่านับพันที่เขียนว่า “ฉันมีลูก” มีรอยใหม่อยู่บรรทัดเดียว','“ร้อย. แม่มาแล้วนะลูก”');
   await fade(1,1800);hideScene();A.setMode('none');A.set({});Store.clear();G.mode='title';G.map=null;setQuest('');
-  await fade(0,1);uiShow(`<h1>จบ</h1><p>“เจอแล้ว… ดวงใจของหนู”</p><p class="dim">ขอบคุณที่เล่น “ซ่อนแอบ” จนจบ<br>เนื้อเรื่องต้นฉบับ: ผู้ใช้ · ภาพ เสียง และเกม: สร้างด้วยโค้ดทั้งหมด</p><button class="btn px" id="bAg">กลับหน้าแรก</button>`);$('ui').style.background='#000';
+  await fade(0,1);uiShow(`<h1>${L('จบ','The End')}</h1><p>${L('“เจอแล้ว… ดวงใจของหนู”','“Found you… my heart.”')}</p><p class="dim">${L('ขอบคุณที่เล่น “ซ่อนแอบ” จนจบ<br>เนื้อเรื่องต้นฉบับ: ผู้ใช้ · ภาพ เสียง และเกม: สร้างด้วยโค้ดทั้งหมด','Thank you for playing “Hide and Seek”<br>Original story: the user · Art, sound and game: all made in code')}</p><button class="btn px" id="bAg">${L('กลับหน้าแรก','Back to title')}</button>`);$('ui').style.background='#000';
   $('bAg').onclick=()=>{uiHide();toTitle()};
 }
 
@@ -1441,6 +1491,453 @@ async function cont(){
   const ok=await loadGame();if(!ok){G.busy=false;toTitle();await fade(0,300);return}
   await fade(0,900);G.busy=false;
 }
+async function phoneScene(){
+  await D('เธอยกหูโทรศพท์ขึ้นช้า ๆ','ใบข้าว|“…ฮัลโหล”');
+  A.set({drone:.4});SFX.whisper();
+  await D('เสียงซ่า… แล้วมีเสียงสะอึ้นเบา ๆ ลอดออกมาจากปลายสาย','เสียงร้องไห้ของผู้หญิงคนหนึ่ง… ที่พยายามกลั้นไม่ให้ดัง กลั้นจนเสียงสั่น');
+  await D('เสียงในสาย|(สะอึ้น) “…ฮึก… หนู… อย่ามา…”','เสียงในสาย|“…แม่ไม่ได้อยากทิ้ง… แม่ไม่ได้อยากทิ้งหนูเลย…”','ใบข้าว|“…คุณเป็นใคร… บอกหนูมาสิคะ… ใคร…”','เสียงในสาย|“…ซ่อนไปลูก… ซ่อนให้ลึกที่สุด… อย่าให้มัน… นับถึงร้อย…”');
+  await D('มือของใบข้าวแข็งค้างอยู่บนหูโทรศพท์ เธอควรจะวางสาย แต่เธอทำไม่ได้','เพราะเสียงร้องไห้นั้น… เหมือนมีมือคู่หนึ่งเอื้อมผ่านสายมาจับหัวใจเธอ');
+  SFX.thud();G.map.dark=.84;G.map.tint='2,4,8';A.setMode('chase');A.set({drone:.7});shake(.5);
+  await D('ไฟทุกดวงในทางเดินดับพร้อมกัน','เสียงสะอึ้นหยุดลง และมีเสียงใหม่แทรกเข้ามา… ช้า ๆ… เป็นจังหวะ','“…หนึ่ง… สอง… สาม…”','เสียงนับเลขของเด็กหญิงตัวเล็ก ๆ… เสียงที่เธอจำได้ทันที เพราะมันคือเสียงของตัวเอง');
+  F.hChase=1;
+  const gh=spawnGhost(3,5,{st:'chase',sp:60,sight:120,patrol:[[12,5],[18,5]]});gh.noKill=1;G.grace=999;G.p.dir=1;
+  let said=0;
+  for(;;){
+    const dx=G.p.x-gh.x,dy=G.p.y-gh.y,d=Math.hypot(dx,dy);if(d<13)break;
+    gh.x+=dx/d*30*.033;gh.y+=dy/d*30*.033;gh.t+=.033;A.heart=clamp(1-d/150,.3,1);
+    if(d<110&&said<1){said=1;SFX.whisper();subtitle('… เก้าสิบเจ็ด …',1400)}
+    if(d<70&&said<2){said=2;SFX.whisper();subtitle('… เก้าสิบแปด …',1400);shake(.3)}
+    if(d<36&&said<3){said=3;subtitle('… เก้าสิบเก้า …',1400);SFX.thud()}
+    await wait(33);
+  }
+  SFX.scare();flash(350);shake(1);A.heart=1;
+  await D('ขาของใบข้าวไม่ยอมขยับ เหมือนถูกตรึงไว้กับพื้น','ใบหน้าซีดขาวที่ปรกด้วยผมเปียกน้ำ ห่างจากเธอไปเพียงฝ่ามือเดียว กลิ่นน้ำคลองเน่า ๆ ลอยมาพร้อมเสียงกระซิบ','“…ร้อย.”');
+  await D('ใบข้าว|(วิ่ง… วิ่งสิ!!)');
+  quest('วิ่งหนีไปทางปลายทางเดินด้านขวา! (กด Shift = วิ่ง)');autosave();
+}
+SCN.canal=(c,t)=>{vgrad(c,0,46,'#05060f','#1a2440');stars(c,40,6);glow(c,92,16,26,'200,210,255',.3);disc(c,'#dfe6f4',92,16,6);
+  rect(c,'#0a0c14',0,44,SCW,6);rect(c,'#0c1a2c',0,50,SCW,30);
+  for(let i=0;i<12;i++){const y=52+i*2.3,x=((i*17+t*6*(i%2?1:-1))%SCW+SCW)%SCW;rect(c,'rgba(180,200,240,.35)',x,y,8,1)}
+  rect(c,'#7a5a62',22,36,12,12);disc(c,'#c9a688',28,32,4);rect(c,'#15110f',23,28,10,5);rect(c,'#15110f',23,31,3,14);rect(c,'#c9a688',34,40,12,2);rect(c,'#c9a688',34,43,12,2);
+  const rise=Math.min(1,t*.35),sy=64-rise*28;
+  rect(c,'#05060c',64,sy-4,14,66-sy);rect(c,'#d6d9dc',65,sy+4,12,64-sy-4);disc(c,'#cfd2d6',71,sy+1,4);rect(c,'#05060c',66,sy-5,10,4);
+  rect(c,'#d6d9dc',50,sy+8,15,2);rect(c,'#d6d9dc',46,sy+7,5,2);
+  for(let r=0;r<3;r++){const q=((t*.5+r*.33)%1);rect(c,'rgba(200,220,255,'+(.4*(1-q))+')',71-q*16,64+r%2,q*32,1)}
+  glow(c,71,sy,22,'140,170,255',.18)};
+SCN.leave=(c,t)=>{vgrad(c,0,50,'#2a1a38','#c8603a');disc(c,'#ffb870',60,48,12);rect(c,'#120e1a',0,50,SCW,30);rect(c,'#3a2a2a',0,58,SCW,8);
+  for(const x of[44,104])rect(c,'#0e0a14',x,18,3,36),disc(c,'#0e0a14',x+1,18,9);
+  rect(c,'#0e0a14',2,36,22,20);rect(c,'#0e0a14',0,32,26,5);rect(c,'#ffbe5a',9,42,6,6);glow(c,12,45,14,'255,190,90',.3);
+  rect(c,'#e8c35a',16,50,4,6);disc(c,LOOK.skin,18,48,2);rect(c,LOOK.hair,16,45,5,2);rect(c,'#7a4a3a',16,56,4,3);
+  const x=Math.min(96,44+t*3);rect(c,'#c99aa0',x,44,6,12);disc(c,'#7a6a6a',x+3,41,3);rect(c,'#1a1210',x,38,7,3);disc(c,'#1a1210',x+3,37,2);rect(c,'#4a3a4a',x,56,6,4);
+  const sx=x-16;rect(c,'rgba(214,217,220,.85)',sx,40,7,20);disc(c,'#cfd2d6',sx+3,38,3);rect(c,'#0a0a0e',sx,34,7,6);rect(c,'#0a0a0e',sx+1,40,2,16);
+  for(let i=0;i<8;i++)rect(c,'rgba(200,200,220,.3)',(i*15+t*8)%SCW,10+i%4*6,2,1)};
+SCN.granny=(c,t)=>{vgrad(c,0,80,'#c9a070','#8a5a38');for(let i=0;i<9;i++)rect(c,i%2?'#c33':'#e8dfc8',i*14,0,14,14);rect(c,'rgba(0,0,0,.18)',0,14,SCW,3);
+  for(let i=0;i<10;i++){const p=(t*.25+i*.1)%1;rect(c,'rgba(255,255,255,'+(.3*(1-p))+')',8+i*11+Math.sin(p*6+i)*3,70-p*55,3,3)}
+  rect(c,'#5a7a9a',34,62,52,20);rect(c,'#7a9aba',34,62,52,2);rect(c,'#d9b08a',52,52,16,12);
+  c.fillStyle='#e0b894';c.beginPath();c.ellipse(60,36,18,23,0,0,7);c.fill();
+  c.fillStyle='#cfcfd4';c.beginPath();c.ellipse(60,22,19,12,0,Math.PI,0);c.fill();rect(c,'#cfcfd4',41,22,4,18);rect(c,'#cfcfd4',75,22,4,18);disc(c,'#cfcfd4',60,9,6);rect(c,'#b0b0b8',56,6,8,2);
+  rect(c,'#c9a07c',50,25,20,1);rect(c,'#c9a07c',52,28,16,1);
+  const bl=(t%4>3.8)?0:1;
+  for(const ex of[49,66]){rect(c,'#fff',ex,34,6,bl?3:1);if(bl){rect(c,'#3a2418',ex+2,34,3,3);rect(c,'#fff',ex+2,34,1,1)}rect(c,'#7a5a4a',ex-1,31,8,1);rect(c,'#c9a07c',ex-3,36,2,1);rect(c,'#c9a07c',ex+7,36,2,1)}
+  rect(c,'#c9a07c',59,38,2,6);rect(c,'rgba(230,120,110,.3)',46,42,6,4);rect(c,'rgba(230,120,110,.3)',68,42,6,4);
+  rect(c,'#a05a4a',52,50,16,2);rect(c,'#a05a4a',50,48,2,2);rect(c,'#a05a4a',68,48,2,2);rect(c,'#c9a07c',47,44,1,4);rect(c,'#c9a07c',72,44,1,4)};
+async function visionNight(){
+  await fade(1,500);showScene('wardrobe');A.setMode('none');A.set({drone:.6,hum:.2});await fade(0,800);
+  await D('ในความมืด เสียงฮัมเพลงของแม่พาเธอย้อนกลับไปที่ตู้เสื้อผ้าตัวนั้น','คราวนี้… เธอไม่ได้หยุดนับที่ห้าสิบสอง','ใบข้าว|“…ห้าสิบสาม… ห้าสิบสี่… ห้าสิบห้า…”','เสียงเท้าหนัก ๆ ของพ่อเดินวนรอบห้อง เสียงมีดฟันลงบนโต๊ะ เสียงตะโกนที่เธอไม่เคยกล้าจำ','แต่ไม่มีเสียงแม่ร้อง… แม่ไม่ร้องเลยสักคำ');
+  SFX.thud();SFX.knock();
+  await D('ใบข้าว|“…เจ็ดสิบ… เจ็ดสิบเอ็ด…”','แล้วเสียงทุกอย่างก็หยุดลง… มีเสียงอื่นดังเข้ามาแทน เสียงน้ำหยด… เสียงเท้าเปียก ๆ ย่ำบนพื้นไม้','ผ่านรอยแยกของบานตู้ เด็กหญิงเห็นเงาสีขาวเงาหนึ่งเดินผ่าน ผมยาวลากพื้น ตัวเปียกโชก');
+  SFX.whisper();
+  await D('เสียงของพ่อ… ขาดหายไปกลางคำ','เหลือเพียงเสียงน้ำไหลซู่… เหมือนทั้งบ้านจมอยู่ใต้คลอง','ใบข้าว|“…แปดสิบเก้า… เก้าสิบ… เก้าสิบเอ็ด…”');
+  await fade(1,600);showScene('canal');A.setMode('sad');A.set({wind:.2,drone:.5});await fade(0,800);
+  await D('คืนเดียวกัน ที่ริมคลองหลังบ้าน แม่คุกเข่าอยู่ ท้องมีแผลที่ยังไม่แห้ง เธอกุมมือทั้งสองข้างไว้เหมือนกำลังสวดมนต์','แม่|“ขอร้อง… ลูกฉันยังอยู่ในบ้าน… ฉันยอมให้ทุกอย่าง”','สิ่งที่โผล่ขึ้นมาจากน้ำไม่ใช่ผู้หญิง และไม่ใช่ผีธรรมดา มันคือ “พรายนับร้อย” ที่ปู่ย่าตายายเตือนว่าอย่าเรียกชื่อ มันตอบแทนเฉพาะคนที่ “ซ่อนอยู่” ที่มันหาไม่เจอ');
+  await D('พรายนับร้อย|“…ข้านับถึงร้อยแล้ว… ข้าต้องได้ของที่ซ่อน…”','แม่|“ลูกข้านับถึงร้อยไปแล้ว ไม่ใช่ข้า… ข้านี่แหละที่ซ่อนอยู่ ถ้าเจ้าอยากได้ใครสักคน ให้เอาข้าไป”','พรายนับร้อย|“…เจียน… เจ้าซ่อนไม่ได้หรอก… ความรักทิ้งรอยเท้าไว้ทุกที่… ข้าตามรอยเท้าไปถึงตัวเจ้า”','แม่|“…ถ้าไม่มีรอยเท้าล่ะ”');
+  await D('แม่|“ข้าจะลืม ข้ายกความทรงจำให้เจ้ากินทีละคืน หน้าลูก ชื่อลูก เสียงลูก… จนกว่าจะไม่มีรอยเท้าเหลือให้เจ้าตาม ถ้าเจ้าหาข้าเจอก่อนนั้น… ข้ายกทุกอย่างให้ แต่อย่าแตะลูกข้า”');SFX.chime();
+  await D('พรายนับร้อย|“…ตกลง…”','น้ำในคลองสงบลงทันที สิ่งนั้นจมกลับไป พร้อมกับพ่อที่ไม่เคยได้กลับบ้านอีก');
+  await fade(1,600);showScene('leave');A.setMode('sad');A.set({wind:.15});await fade(0,800);
+  await D('เช้าวันรุ่งขึ้น แม่เห็นมันยืนอยู่หลังต้นไม้หน้าบ้าน… จ้องมาที่ลูก','ความรักเป็นรอยเท้า… ยิ่งรัก ยิ่งชัด แม่จึงรู้ว่าตราบใดที่เธออยู่ใกล้ลูก มันจะอยู่ใกล้ลูกด้วย','แม่ถักเปียให้ลูกนานกว่าทุกวัน ติดกระดุมแล้วแกะออกแล้วติดใหม่ เพราะรู้ว่านี่คือครั้งสุดท้าย','แม่|“เล่นซ่อนแอบกันนะ หนูหลับตา นับถึงร้อย แล้วแม่จะมา”','เธอเดินถอยหลังไปตลอดทาง เพราะอยากเห็นหน้าลูกให้นานที่สุด… และเพื่อให้สิ่งนั้นเดินตามเธอ ไม่ใช่ตามลูก','มันตามไปจริง ๆ — ตลอดยี่สิบปี');
+  await D('ทุกคืน แม่ขูดผนังด้วยเล็บ “ฉันมีลูก ฉันมีลูก” เพื่อจะจำให้ได้อีกสักคืน… และทุกเช้า มันก็กินไปอีกหนึ่งอย่าง','จนวันที่แม่จำอะไรไม่ได้เลย แม้แต่ชื่อของตัวเอง รอยเท้าสุดท้ายก็หายไป… มันหาแม่ไม่เจออีกเลย');
+  await D('ใบข้าว|(…แม่ไม่ได้ทิ้งหนู… แม่ซ่อนอยู่… เพื่อให้หนูรอด…)','แต่มีรอยเท้ารอยเดียวที่แม่ลบไม่ได้','ใบข้าว|(…คือหนูเอง… ยี่สิบปีที่หนูตามหาแม่… ทุกคืนที่หนูร้องเพลงนั้น… หนูกำลังบอกทางให้มัน)');
+  SFX.thud();A.set({});await fade(1,900);hideScene();
+}
+async function nurseScene(){
+  killGhost();G.map.dark=.4;G.map.tint='4,14,18';A.setMode('hosp');A.set({drone:.2});F.nurseShow=1;SFX.thud();
+  await D('ใบข้าววิ่งสุดแรง… จนชนเข้ากับใครบางคนอย่างจัง เธอล้มลงบนพื้นเย็นเฉียบ','พยาบาล|“ตายแล้ว! คุณตื่นแล้วเหรอคะ เดินมาถึงนี่ได้ยังไง”','ใบข้าว|“ผู้หญิง… มีผู้หญิงผมยาว—”','พยาบาล|“ผู้หญิงที่ไหนคะ ไม่เห็นมีใครเลย”','ทางเดินที่เธอวิ่งผ่านมา ว่างเปล่าจนน่ากลัว ไฟทุกดวงกลับมาติดเหมือนไม่เคยดับ');
+  await D('พยาบาล|“โชคดีนะคะที่รถชนไม่แรง มีแค่รอยช้ำ และทางคู่กรณีจ่ายค่ารักษาให้แล้ว”');
+  const i=await ask('ใบข้าวกำมือที่ข้อมือไว้แน่น ด้ายแดงชี้ไปทางเหนือ…',['“พรุ่งนี้หนูขอออกจากโรงพยาบาลค่ะ”','“ที่นี่คือที่ไหนคะ”']);
+  if(i===1)await D('พยาบาล|“โรงพยาบาลส่งเสริมสุขภาพตำบล… ดงเงียบค่ะ”','ใบข้าว|“ดงเงียบ… งั้นหนูขออกพรุ่งนี้ค่ะ หนูต้องไปหาแม่”');
+  await D('พยาบาล|“สิ่งที่ตามคุณมา… มันไม่ได้อยากจะจับคุณหรอกค่ะ”','ใบหน้าของพยาบาลเริ่มเบี้ยว ตาข้างหนึ่งไหลลงมาที่แก้ม รอยยิ้มกว้างขึ้นเรื่อย ๆ จนถึงใบหู');
+  showScene('ghostface');SFX.scare();shake(1);flash(300);await D('พยาบาล|“…มัน… ใช้… คุณ… เป็น… แสง… นำทาง… ไปหา… แม่…”');
+  await fade(1,300);hideScene();A.set({hum:.9});A.setMode('sad');
+  await D('ทุกอย่างมืดลง','…ใบข้าว… ใบข้าว…','เสียงเพลงเดิมแสนจะเบาดังขึ้นท่ามกลางความมืด แล้วด้ายแดงที่ข้อมือก็ค่อย ๆ ลากเธอลงไปในความทรงจำที่ถูกตัดทิ้ง');
+  await visionNight();
+  F.hMorning=1;F.hDark=0;A.set({});await enterMap('hospital',4,5,0);await fade(0,1800);
+  await D('เธอตื่นขึ้นมาในห้องพักผู้ป่วย แสงเช้าลอดผ่านผ้าม่านสีเขียวซีด น้ำตาไหลลงข้างแก้มโดยที่เธอไม่รู้ตัว','ใบข้าว|“…เจียน… แม่ชื่อเจียน… ยี่สิบปี หนูไม่เคยจำชื่อแม่ได้เลย”','ใบข้าว|“…แม่ลืมหนู เพื่อให้หนูรอด แล้วหนูล่ะ… จะลืมแม่ เพื่อให้แม่รอดไหม”','ด้ายแดงที่ข้อมือตึงขึ้นช้า ๆ ชี้ไปทางเดิม','ใบข้าว|“…ไม่ค่ะ ถ้าแม่ซ่อนเก่งขนาดนั้น หนูก็จะเป็นคนหาให้เจอเอง”','ใบข้าว|“และถ้ามันตามหนูมา… หนูจะเดินให้เร็วกว่ามัน”');
+  quest('ไปเคาน์เตอร์พยาบาลที่ทางเดิน ขอออกจากโรงพยาบาล');
+}
+PT.stall={solid:1,d:(R,D,o,w,h)=>{R('#4a3220',1,-14,2,30);R('#4a3220',w-3,-14,2,30);for(let i=0;i<w/4;i++)R(i%2?'#e8dfc8':'#c33',i*4,-16,4,9);R('#7a2222',0,-8,w,2);R('#6a4a30',0,6,w,h*16-8);R('#8a6a44',0,5,w,3);R('#2a1c10',0,h*16-2,w,2);for(let i=0;i<5;i++)R('#d8a040',4+i*7,2,5,3);R('#2a2a30',w/2-6,-1,12,4);for(let i=0;i<4;i++)R('rgba(255,255,255,.35)',w/2-4+i*3,-6-i%2*3,2,3)}};
+const PJ={skin:'#d9b08a',hair:'#cfcfd4',top:'#7a9aba',bot:'#4a3a4a',shoe:'#222',style:'bun'};
+const clueN=()=>['v2a','v2b','v2c','v2d'].filter(k=>F[k]).length;
+async function clueGot(){const n=clueN();SFX.chime();if(n>=4)quest('ไปนั่งรอที่ม้านั่งริมทาง จนฟ้าค่ำ แล้วเดินทางตะวันตกไปท่ามกลางทุ่งนา');else setQuest('ถามชาวบ้านเรื่องยายแก่ที่ย้ายมาใหม่ ('+n+'/4)')}
+async function nightFalls(){
+  await D('ใบข้าวมองตามหลังยายไปจนลับตา… ท้องฟ้าค่อย ๆ เปลี่ยนเป็นสีม่วงเข้ม','ใบข้าว|(…ทำไมใจหนูถึงเจ็บอย่างนี้… หนูไม่ได้รู้จักยายเลยด้วยซ้ำ…)');
+  await fade(1,800);F.night2=1;F.jq=4;await enterMap('village2',22,12,2);await fade(0,900);
+  SFX.whisper();
+  await D('ในแอ่งน้ำกลางถนน เงาของเธอ… มีเงาที่สองซ้อนอยู่ข้างหลัง','ผู้หญิงผมยาว ชุดขาว เปียกโชก ยืนอยู่ตรงปากทางทิศตะวันตก — ทิศเดียวกับที่ยายเดินไป','ใบข้าว|“…มันตามหนูมา… และมันกำลังจะตามรอยเท้าหนู… ไปหายาย!”');
+  quest('ผีขวางทางไปทุ่งนา! หลบสายตามัน ลอดไปทางออกตะวันตก แล้วไปให้ถึงกระท่อมก่อนมัน');
+}
+async function jianTalk(j){
+  if(!F.jq){
+    await D('ยายหมูทอด|“มาพอดีเลยหนู ฟืนยายหมดกระทะพอดี ตาก็ไม่ค่อยดีแล้ว เดินหาไม่ไหว… ช่วยยายเก็บฟืนมาสักสามกองได้ไหมลูก มีคนกองไว้ให้ตามริมถนน”','ใบข้าว|“ได้ค่ะยาย”');
+    F.jq=1;quest('เก็บฟืนมาให้ยายหมูทอดให้ครบ 3 กอง (มองหาตามชายถนนและใต้ต้นไม้)');return}
+  if(F.jq===1){
+    const n=(F.fw1?1:0)+(F.fw2?1:0)+(F.fw3?1:0);
+    if(n<3){await D('ยายหมูทอด|“ได้มาแล้ว '+n+' กองนะ อีกหน่อยนะลูก”');return}
+    await D('ยายหมูทอด|“โอ้โฮ ได้เยอะเลย! มา ๆ นั่งก่อน เดี๋ยวยายทอดให้ชิม”','ไฟในเตาลุกโพลง เสียงน้ำมันดังฉ่า กลิ่นกระเทียมพริกไทยโชยขึ้นมา — กลิ่นที่เธอฝันถึงทุกคืนแต่ไม่เคยรู้ว่าคือกลิ่นอะไร','ยายหมูทอด|“ลองสิลูก ร้อน ๆ… เป่าก่อนนะ เดี๋ยวลิ้นพอง”');SFX.chime();
+    await D('ใบข้าว|“…อร่อยค่ะ… อร่อยมากเลย” (น้ำตาซึมโดยไม่รู้ตัว)','ยายหมูทอด|“เอ๊ะ ร้องไห้ทำไมล่ะลูก ร้อนเหรอ”','ใบข้าว|“เปล่าค่ะ… หนูไม่ได้กินอะไรอุ่น ๆ แบบนี้มานานแล้ว”','ยายหมูทอดยิ้ม ลูบหัวเธอเบา ๆ แล้วเริ่มฮัมเพลงโดยไม่รู้ตัว “…ข้าวเอ๋ย ข้าวน้อย…”');
+    A.set({hum:.9});
+    await D('ใบข้าว|“…ยายคะ… เพลงนั้น… ยายไปเอามาจากไหนคะ”','ยายหมูทอด|(ชะงัก) “เอ๊ะ… ไม่รู้สิ… ติดปากมานานแล้ว บางทีก็ฝัน… ว่ามีเด็กตัวเล็ก ๆ หนุนตักยายฟัง… แต่ยายไม่มีลูกหรอก” (หัวเราะแห้ง ๆ) “ยายแก่แล้ว คงเพ้อ”');
+    await D('ใบข้าว|(เธอกัดริมฝีปากแน่น กลั้นไม่ให้คำพูดที่กำลังจะหลุดออกมา)','ยายหมูทอด|“อ้าว! กระเป๋าเงินใบเล็กของยายหายไปไหนแล้ว… ตะกี้ยังอยู่เลย ยายไปตักน้ำที่บ่อมา… หรือวางไว้ตรงนั้น”');
+    F.jq=2;quest('ช่วยหากระเป๋าเงินของยาย — ไปดูแถวบ่อน้ำและถามชาวบ้าน');return}
+  if(F.jq===2){await D('ยายหมูทอด|“ตายแล้ว ยายไม่ใช่หลงทางนะ แต่กระเป๋าใบนั้นยายเย็บเองกับมือ”');return}
+  if(F.jq===3){
+    await D('ยายหมูทอด|“อยู่ในไหน้ำฝนนี่เอง! ยายไม่น่าเอาไปซ่อนเลย ขอบใจนะลูก ยายไม่รู้จะตอบแทนยังไง”','ใบข้าว|“ไม่ต้องตอบแทนหรอกค่ะ หนูแค่… อยากอยู่ใกล้ ๆ ยายบ้าง”','ยายหมูทอด|(หัวเราะเบา ๆ มือสั่นนิดหนึ่ง) “แปลกจัง ยายอยู่คนเดียวมาหลายปี ไม่เคยมีใครพูดแบบนี้… แต่ตะวันจะตกแล้ว ยายต้องรีบกลับกระท่อมก่อนมืด”','ยายหมูทอด|“พรุ่งนี้มาช่วยยายอีกนะ ยายชอบคุยกับหนู… อบอุ่นดี”');
+    await walk(j,1,11,36);j.dead=1;j.show=()=>false;
+    await nightFalls();return}
+  await D('ยายหมูทอด|“อยากกินอะไรไหมลูก”');
+}
+ITEMS.purse=['กระเป๋าเงินของยาย','👛'];
+defMap('village2',{name:'บ้านดงเงียบ',sub:'หมู่บ้านที่ไม่มีใครอยากพูดถึง',w:34,h:24,floor:'.',music:'sad',start:[28,12,1],
+cfg(){
+  if(F.night2||(F.dusk&&!F.day2))return{dark:.5,tint:'8,6,26',plight:56,music:'tense',amb:{wind:.3,cric:.7,hum:F.night2?0:.25},ff:5};
+  if(F.day2)return{wash:'rgba(255,190,110,.12)',music:'day',amb:{wind:.15,cric:.3}};
+  return{wash:'rgba(120,135,160,.2)',rain:1,fog:.4,music:'sad',amb:{rain:.3,wind:.2}};
+},
+build(m){
+  m.border('T',1);m.rect(1,11,33,2,'p');m.rect(28,5,5,2,'R');m.rect(28,7,5,2,'W');m.set(30,8,'=');m.rect(30,9,1,2,'p');
+  m.rect(5,4,6,2,'R');m.rect(5,6,6,2,'W');m.rect(14,15,6,2,'R');m.rect(14,17,6,2,'W');m.rect(24,15,6,2,'R');m.rect(24,17,6,2,'W');m.rect(8,15,3,3,'r');
+  m.set(0,11,'p');m.set(0,12,'p');
+  m.exit(0,11,1,2,'paddy',38,8,1,async()=>{
+    if(F.night2)return;
+    if(F.day2){await D('ใบข้าว|(ไม่มีเหตุให้ไปทุ่งนาตอนนี้… อยู่ช่วยยายก่อนดีกว่า)');return true}
+    if(!F.dusk){await D(clueN()<4?'ใบข้าว|(ยังไม่รู้เลยว่ากระท่อมอยู่ตรงไหน ต้องถามชาวบ้านก่อน)':'ใบข้าว|(ยังสว่างอยู่… ผู้ใหญ่ว่าให้เดินตอนค่ำ ไปนั่งรอที่ม้านั่งก่อน)');return true}
+  });
+  for(const[x,y]of[[3,9],[3,14],[6,15],[1,20],[32,12],[22,20],[12,21]])m.o('tree',x,y,{c:'#2f5a2a'});
+  for(const[x,y]of[[16,10],[26,13],[2,17]])m.o('bush',x,y);for(const[x,y]of[[2,18],[8,19],[31,15]])m.o('hay',x,y);m.o('wood',31,13);m.o('jar',9,13);
+  for(const[x,y]of[[10,10],[20,13],[27,10]])m.o('lamp',x,y,{light:(F.dusk||F.night2)?55:0});
+  m.look('board',14,8,['ป้ายประกาศหมู่บ้าน: “ห้ามผู้ใดเข้าทุ่งนาทางตะวันตกตั้งแต่ตะวันตกดินจนรุ่งสาง”','ใต้ป้ายมีรอยเล็บขีดบาง ๆ: “อย่าตอบเสียงที่เรียกชื่อ”'],{w:2});
+  m.look('sign',27,10,'ป้ายโรงพยาบาลส่งเสริมสุขภาพตำบลดงเงียบ — ใครสักคนเอาสีแดงขีดฆ่าคำว่า “ส่งเสริมสุขภาพ”');
+  m.look('tomb',9,11,'ศาลเจ้าที่ไม่มีใครกล้าจุดธูป ของเซ่นเป็นข้าวสวยกับไข่ต้มหนึ่งฟอง วางใหม่ทุกวัน',{k:'rock',solid:false,show:()=>false});
+  m.o('stall',11,7,{w:3,h:2,show:()=>!!F.day2&&!F.night2});
+  m.o('well',20,8,{k:'rope'});
+  m.o('jar',18,9,{act:async()=>{await D('ไหน้ำฝนใบหนึ่ง ในไหมีแต่ตะไคร่น้ำกับลูกน้ำ')}});
+  m.o('jar',23,9,{act:async()=>{await D('ไหเปล่าใบหนึ่ง มีแค่ใบไม้แห้ง')}});
+  m.o('jar',21,9,{act:async()=>{
+    if(F.jq===2&&!F.purse){F.purse=1;F.jq=3;give('purse');await D('ในไหใบกลางข้างบ่อ มีกระเป๋าผ้าใบเล็กปักรวงข้าว ซ่อนอยู่ใต้ใบไม้','ลายปักแบบนั้น… เธอเคยเห็นที่ไหนนะ');quest('เอากระเป๋าเงินไปคืนยายหมูทอดที่แผง');return}
+    await D('ไหน้ำฝนใบหนึ่ง น้ำใสจนเห็นเงาหน้าตัวเอง')}});
+  const fw=(k,x,y)=>m.o('item',x,y,{c:'#a87a40',show:()=>F.jq===1&&!F[k],act:async()=>{F[k]=1;SFX.pick();const n=(F.fw1?1:0)+(F.fw2?1:0)+(F.fw3?1:0);await D('กองฟืนแห้งที่ใครสักคนมัดไว้อย่างดี');setQuest(n>=3?'เอาฟืนไปให้ยายหมูทอดที่แผง':'เก็บฟืนมาให้ยายหมูทอด ('+n+'/3)')}});
+  fw('fw1',4,13);fw('fw2',27,9);fw('fw3',12,20);
+  m.o('bench',24,13,{w:2,act:async()=>{
+    if(F.dusk||F.day2){await D('(ม้านั่งชื้นฝน เย็นเฉียบ)');return}
+    if(clueN()<4){await D('(ยังมีคนที่ต้องถามอีก — ดูสมุดบันทึกในเมนู ☰)');return}
+    await D('ใบข้าวนั่งลง นับเวลาด้วยเสียงฝนที่ค่อย ๆ จางไป');
+    await fade(1,1200);F.dusk=1;G.map.dark=.5;G.map.tint='8,6,26';G.map.wash=null;G.map.rain=0;G.map.fog=.3;G.map.ff=5;A.set({wind:.3,cric:.7,hum:.25});A.setMode('tense');await fade(0,1200);
+    SFX.chime();await D('ฟ้าเปลี่ยนเป็นสีม่วงเข้ม แล้วเป็นสีดำ เสียงจิ้งหรีดดังขึ้นแทนเสียงฝน','ใบข้าว|(ได้เวลาแล้ว… ผู้ใหญ่ว่าให้เดินตามทางไปเรื่อย ๆ ห้ามทัก ห้ามตาม ห้ามตอบเสียงใด)');
+    quest('เดินออกทางตะวันตกของหมู่บ้าน ตามทางผ่านทุ่งนาไปจนฟ้าสาง (ห้ามตอบเสียงที่ได้ยิน)')}});
+  m.npc('bua',14,10,{pal:PAL.aunt,dir:0,act:async()=>{
+    if(F.day2){await D('ป้าบัว|“ยายหมูทอดน่ะเหรอ ใจดีที่สุดในหมู่บ้าน แต่ป้าไม่เคยเห็นยายอยู่กับใครนานเท่าหนูแบบนี้”');return}
+    if(F.v2a){await D('ป้าบัว|“ใจเย็น ๆ นะลูก คนที่ตามหาคนหายมักจะเจ็บกว่าคนที่หายไปเสมอ”');return}
+    await D('ป้าบัว|“ไม่ซื้อก็อย่ามายืนหน้าร้าน… อ้าว คนไข้จากอนามัยเหรอ หน้าซีดเชียว”','ใบข้าว|“ป้าคะ มียายแก่คนไหนไหมคะ ที่ย้ายมาจากหมู่บ้านอื่น”','ป้าบัว|“มีสิ… สามสี่ปีก่อน เดินเข้าหมู่บ้านมาตัวเปล่า จำชื่อตัวเองไม่ได้ คนแถวนี้เลยเรียกเขาว่า ‘ยายหมูทอด’ เพราะทอดหมูขายทุกเช้า”','ใบข้าว|“ยายคนนั้น… ใช่คนที่หนูตามหาไหมคะ”','ป้าบัว|“ป้าก็ไม่แน่ใจหรอกลูก แต่ข่าวลือที่ว่ามียายแก่ย้ายมาอยู่ที่นี่น่ะ จริงแท้แน่นอน”');F.v2a=1;await clueGot()}});
+  m.npc('cheoy',20,14,{pal:PAL.oldman,dir:1,act:async()=>{
+    if(F.day2){await D(F.jq===2?'ตาเฉย|“เมื่อกี้เห็นยายหมูทอดเดินไปทางบ่อน้ำ… แล้วก็ก้ม ๆ เงย ๆ อยู่กับพื้นนาน”':'ตาเฉย|“…”');return}
+    if(F.v2b){await D('ตาเฉย|“…ไม่ได้พูดอะไรอีกแล้ว”');return}
+    await D('ตาเฉย|“…ใครให้เจ้าไปถามเรื่องยายหมูทอด”','ใบข้าว|“หนูไม่ได้ถามเรื่องผีค่ะ หนูถามถึงแม่ของหนู”','ตาเฉย|(ถอนหายใจยาว) “…กระท่อมของเขาอยู่กลางนาฝั่งตะวันตก เดินไม่ไกลหรอก แต่ทางมันคด ใครไม่เคยไปจนถึงตอนกลางคืน”');F.v2b=1;await clueGot()}});
+  m.npc('tom',10,13,{pal:PAL.boy,dir:0,act:async()=>{
+    if(F.day2){await D(F.jq===2?'ต้อม|“หากระเป๋าเงินยายหมูทอดอยู่เหรอพี่ ยายชอบวางของไว้ในไหข้างบ่อ ไหกลาง ไหที่สะอาดที่สุดน่ะ”':'ต้อม|“พี่ครับ ยายหมูทอดใจดีนะ แจกหมูทอดให้เด็ก ๆ ฟรีอยู่บ่อยครับ”');return}
+    if(F.v2c){await D('ต้อม|“พี่ครับ อย่าฟังเสียงแปลก ๆ ตอนกลางคืนนะ”');return}
+    await D('ต้อม|“พี่เป็นคนไข้ที่หลับอยู่ทั้งคืนใช่ไหมครับ ผมเห็นนะ”','ต้อม|“แถวนี้มียายหมูทอดคนเดียวที่เพิ่งย้ายมา ยายชอบฮัมเพลงเดียวกันตลอด ผมไม่รู้เนื้อหรอก แต่มันเพราะจนผมอยากจะร้องตาม”');F.v2c=1;await clueGot()}});
+  m.npc('chom',31,10,{pal:PAL.oldman,dir:2,act:async()=>{
+    if(F.day2){await D('ผู้ใหญ่ชม|“ยายหมูทอดดีกับเด็ก ๆ ทุกคนเลย แต่ถ้าได้ยินเสียงนับเลขตอนค่ำ ปิดประตูซะหนู”');return}
+    if(F.v2d){await D('ผู้ใหญ่ชม|“จำไว้นะ… ห้ามทัก ห้ามตาม เดินตามทางไปเรื่อย ๆ”');return}
+    await D('ผู้ใหญ่ชม|“หนูเป็นคนไข้จากอนามัยใช่ไหม ได้ยินว่าถามหายายแก่ที่ย้ายมา”','ผู้ใหญ่ชม|“จริงอยู่… สามสี่ปีก่อนมียายคนหนึ่งเดินเข้ามาในหมู่บ้านตัวเปล่า จำชื่อตัวเองไม่ได้ จำบ้านเก่าไม่ได้ เราเลยให้อยู่กระท่อมกลางทุ่งนาฝั่งตะวันตก เขาทอดหมูขายที่ตลาดตอนเช้า”','ใบข้าว|“ชื่อ… ชื่ออะไรคะ”','ผู้ใหญ่ชม|“ไม่มีใครรู้หรอกหนู และถ้าถามว่าใช่แม่ของหนูไหม… ฉันตอบไม่ได้จริง ๆ”','ผู้ใหญ่ชม|“แต่ฟังให้ดี… ถ้าจะไปหาเขา ให้ไปตอนค่ำ ให้ถึงตอนฟ้าสาง ทุ่งนาตอนกลางคืนมีเสียง… เสียงสะท้อนบ้าง เสียงเพลงบ้าง เสียงคนเรียกชื่อบ้าง ห้ามทัก! ห้ามตอบ! ห้ามเดินตามเสียง! ให้เดินตามทางไปอย่างเดียว”');F.v2d=1;await clueGot()}});
+  m.npc('jian',12,9,{pal:PJ,dir:0,show:()=>!!F.day2&&!F.night2,act:async(o)=>{await jianTalk(o)}});
+  m.trig(26,10,8,4,'v2intro',async()=>{if(F.day2||F.dusk){F.v2intro=0;return}quest('ถามชาวบ้านเรื่องยายแก่ที่ย้ายมาใหม่ (0/4)')});
+  m.trig(0,9,5,5,'meetJ',async()=>{
+    if(!F.flee||F.met){F.meetJ=0;return}
+    F.met=1;A.setMode('sad');A.set({});
+    await D('ใบข้าววิ่งจนปอดแทบแตกมาหยุดที่หน้าหมู่บ้าน เสียงหายใจดังกว่าเสียงอื่นทั้งหมด','แสงตะวันเช้าสาดลงมาตรงตลาดเล็ก ๆ ริมถนน กลิ่นน้ำมันหมูทอดลอยมาแตะจมูก… อบอุ่นอย่างน่าประหลาด');
+    await walk(G.p,10,10,50);G.p.dir=3;
+    await fade(1,500);showScene('granny');A.set({hum:.5});await fade(0,700);
+    await D('แผงหมูทอดเล็ก ๆ มีหญิงชราคนหนึ่งยืนพลิกหมูอยู่ในกระทะ ควันลอยขึ้นบังใบหน้าเป็นช่วง ๆ','ใบข้าวเดินเข้าไปใกล้… แล้วหยุด','ผมหงอกเก็บเป็นมวย ริ้วรอยเหมือนรอยยิ้มที่ใช้มานาน ดวงตาที่หรี่ลงเวลามองควัน','ใบข้าว|(…ทำไม… ยายคนนี้ดูหน้าคุ้นจัง… เคยเจอที่ไหนนะ…)');
+    await D('เธอยืนมองอยู่อย่างนั้นนานเกินไป จนความคิดวิ่งวนไปมา…','เหมือนมีเสียงฮัมเพลงเบา ๆ เล็ดลอดมาจากริมฝีปากของยาย…');
+    await fade(1,500);hideScene();A.set({});await fade(0,500);
+    await D('ยายหมูทอด|(เงยหน้ายิ้ม) “เอ๊ะ… หนูนี่หน้าไม่คุ้นเลยนะ ย้ายมาใหม่เหรอลูก”','ใบข้าว|“อะ… ค่ะ… เอ่อ… หนูแค่ผ่านทางมาค่ะ” (เธอเพิ่งรู้ตัวว่าจ้องหน้ายายอยู่นานเกินไป)','ยายหมูทอด|“ผ่านทางมาทั้งที่วิ่งมาซะหอบเชียว… (หัวเราะเบา ๆ) มานั่งก่อนเถอะลูก ยายมีน้ำให้ดื่ม”');
+    quest('ช่วยยายหมูทอดที่แผง (คุยกับยายอีกครั้ง)');
+  });
+  m.ghost({x:4,y:12,patrol:[[4,12],[12,12],[22,12],[12,12],[6,16],[4,12]],sp:50,sight:96,on:()=>!!F.night2});
+}});
+defMap('paddy',{name:'ทุ่งนาตะวันตก',sub:'เดินตามทาง ห้ามทัก ห้ามตอบ',w:40,h:18,floor:'r',start:[38,8,1],
+cfg(){
+  if(F.night2)return{dark:.55,tint:'8,6,26',plight:56,music:'tense',amb:{wind:.35,cric:.6},ff:6};
+  if(F.flee&&!F.day2)return{dark:0,wash:'rgba(255,196,130,.16)',fog:.3,music:'chase',amb:{wind:.3}};
+  if(F.hutIn)return{dark:0,wash:'rgba(255,214,150,.14)',music:'day',amb:{wind:.15}};
+  return{dark:.7,tint:'6,6,24',plight:50,fog:.45,ff:8,music:'tense',amb:{wind:.4,cric:.5,hum:.2}};
+},
+build(m){
+  m.fill('r');m.border('F',1);
+  for(let i=0;i<90;i++){const x=1+((i*13)%38),y=1+((i*7)%16);if(i%3===0)m.set(x,y,'Y')}
+  m.rect(30,7,10,2,'p');m.rect(30,7,2,6,'p');m.rect(16,11,16,2,'p');m.rect(16,5,2,8,'p');m.rect(8,5,10,2,'p');m.rect(8,5,2,8,'p');m.rect(2,11,8,2,'p');
+  m.rect(0,7,6,2,'R');m.rect(0,9,6,2,'W');m.set(2,10,'p');m.set(3,10,'p');
+  m.exit(2,10,2,1,'hut',6,7,0,async()=>{
+    if(F.night2)return;
+    if(F.flee){await D('ใบข้าว|(ไม่กลับไปที่นั่นอีกแล้ว!!)');return true}
+    if(F.hutIn)return;
+    killGhost();A.setMode('none');await fade(1,900);
+    F.hutIn=1;A.set({});A.setMode('sad');
+    await D('เธอเดินตามทางจนขาสั่น เสียงทั้งหมดในทุ่งค่อย ๆ เงียบลงทีละเสียง','จนอยู่ ๆ ฟ้าก็สาง แสงแรกของเช้าสาดลงบนหลังคากระท่อมหลังเล็ก ๆ กลางทุ่งข้าว','ใบข้าว|(ถึงแล้ว… ผ่านมาได้ โดยไม่ทัก ไม่ตอบ ไม่เดินตามเสียงเลยสักครั้ง)');
+    quest('สำรวจกระท่อม — ดูว่าใครอาศัยอยู่ที่นี่');
+  });
+  m.exit(39,7,1,2,'village2',1,11,3,async()=>{
+    if(F.flee){F.day2=1;killGhost();return}
+    await D('ใบข้าว|(กลับไปตอนนี้ก็ไม่ได้อะไร… ต้องไปให้ถึงกระท่อมก่อน)');return true;
+  });
+  for(const[x,y]of[[28,9],[24,13],[20,10],[14,8],[12,4],[6,8],[12,13],[34,10]])m.o('hay',x,y);
+  for(const[x,y]of[[33,10],[19,8],[11,8],[26,10]])m.o('scare',x,y);
+  const lt=(F.flee||(F.hutIn&&!F.night2))?0:55;
+  for(const[x,y]of[[32,9],[18,10],[6,12],[10,4]])m.o('lamp',x,y,{light:lt});
+  m.o('tomb',13,10,{k:'rock'});
+  const ech=(x,y,w,h,k,fn)=>m.trig(x,y,w,h,k,async()=>{if(!(F.dusk&&!F.hutIn&&!F.night2)){F[k]=0;return}await fn()});
+  ech(33,6,3,4,'e1',async()=>{
+    A.set({hum:.5});SFX.whisper();subtitle('… ใบข้าว … ใบข้าว …',2200);
+    await D('ลมหยุดพัด','จากกลางทุ่งมีเสียงผู้หญิงเรียกชื่อเธอ — แต่เป็นเสียงของเธอเอง เสียงเดียวกับตอนอายุหกขวบ','เสียงสะท้อน|“…ใบข้าว… ใบข้าว… ใบข้าว…”','ใบข้าว|(…อย่าตอบ… ผู้ใหญ่ชมบอกว่าอย่าตอบ)');
+    quest('เดินตามทางไปเรื่อย ๆ ห้ามทัก ห้ามตอบ ห้ามเดินตามเสียง')});
+  ech(29,9,3,3,'e2',async()=>{
+    A.set({hum:.9});subtitle('♪ ข้าวเอ๋ย… ข้าวน้อย… ♪',2600);
+    await D('เสียงเพลงลอยมาจากทุกทิศในคราวเดียว ไม่มีทางรู้เลยว่าต้นเสียงอยู่ตรงไหน','ทำนองที่คุ้นเคยจนใจสั่น — แต่เนื้อร้องผิด ๆ ถูก ๆ บางท่อนเงียบหายไปเหมือนคนร้องลืมคำ','ใบข้าว|(เสียงแม่… หรือแค่เสียงที่มันเลียนมา…)')});
+  ech(22,10,3,3,'e3',async()=>{
+    SFX.knock();await wait(400);SFX.knock();subtitle('… แกร๊บ … แกร๊บ …',1800);A.set({hum:.4});
+    await D('เสียงฝีเท้าเปียก ๆ ดังขึ้นรอบตัว ซ้าย ขวา ข้างหลัง','พอเธอหยุด เสียงนั้นก็หยุดพร้อมกัน พอเธอก้าว มันก็ก้าวตาม — ห่างไปแค่สองก้าว','ใบข้าว|(เดินต่อ… เดินต่อ… อย่าหันหลัง)')});
+  ech(15,7,3,3,'e4',async()=>{
+    A.set({hum:1});SFX.whisper();
+    await D('แล้วเสียงหนึ่งก็ดังขึ้นข้างหูเธอ','เสียงแผ่วบาง อบอุ่น แหบพร่าแบบหญิงชรา — เสียงที่ไม่เคยได้ยินมายี่สิบปี แต่ร่างกายจำได้ก่อนสมอง','เสียงในทุ่ง|(ฮัมเพลงขาด ๆ) “…ใบข้าว… ใบข้าวเหรอลูก?”');
+    const i=await ask('ขนทั่วตัวลุกชัน น้ำตาไหลโดยไม่รู้ตัว…',['เม้มปากแน่น เดินตามทางต่อไป (ไม่ตอบ)','“…แม่คะ?”']);
+    if(i===1){
+      SFX.scare();flash(250);shake(.9);A.setMode('chase');
+      await D('เสียงนั้นหยุดทันที','แล้วเสียงของเธอเองในวัยเด็กหลายสิบเสียงก็ดังขึ้นพร้อมกันจากใต้ผืนนา “…แม่… คิดถึงแม่… แม่ทำไมไม่มา…”','ใบข้าว|(ผิดแล้ว!! หนีไปที่ฟางข้างทาง!)');
+      spawnGhost(20,12,{st:'chase',sp:54,sight:110,patrol:[[16,12],[8,9]]});G.grace=1.3;quest('หลบในกองฟาง แล้วเดินตามทางต่อไปให้ถึงกระท่อม!');
+    }else{
+      A.set({hum:.3});
+      await D('เสียงเพลงขาดห้วง… แล้วดังขึ้นอีกครั้งแผ่วลงเหมือนคนที่ผิดหวังแต่ไม่โกรธ','ราวกับว่า… ใครสักคนที่อยู่ไกลแสนไกล ก็รู้ดีว่าเธออาจไม่ตอบ','ใบข้าว|(แม่ครับ… เอ๊ย แม่คะ หนูขอโทษ… หนูขอโทษ)')}
+  });
+  m.ghost({x:20,y:12,patrol:[[20,12],[17,12],[17,6],[9,6],[9,12],[4,12],[9,12],[17,12]],sp:52,sight:90,on:()=>!!F.night2});
+},
+onEnter(m){
+  if(F.flee&&!F.day2){const g=spawnGhost(3,11,{st:'chase',sp:58,sight:260,patrol:[[3,11]]})||G.ghost;if(g)g.noKill=1;G.grace=1.2;subtitle('… แม่ … คิดถึงแม่ …',2600);quest('วิ่งไปให้พ้นทุ่ง! ออกทางตะวันออกกลับหมู่บ้าน (กด Shift = วิ่ง)')}
+}});
+const hutN=()=>['h1','h2','h3','h4','h5','h6'].filter(k=>F[k]).length;
+async function hutClue(k,lines){
+  const first=!F[k];F[k]=1;await D(...lines);
+  if(first&&!F.night2&&!F.flee){SFX.chime();const c=hutN();if(c>=4)quest('ด้ายแดงที่ข้อมือตึงชี้ไปที่ตู้เสื้อผ้าเก่า — เปิดดู');else setQuest('สำรวจกระท่อม ('+c+'/6)')}
+}
+async function wardrobeOpen(){
+  await D('ด้ายแดงที่ข้อมือตึงจนเกือบบาดผิว มันชี้เข้าหาตู้ไม้เก่าตัวนั้นตัวเดียว','ใบข้าว|(…ตู้เสื้อผ้า…)','มือของเธอสั่น เหมือนมือเด็กหกขวบที่เคยปิดหูอยู่ในที่แคบ ๆ แบบนี้');
+  await fade(1,700);showScene('wardrobe');A.setMode('none');A.set({drone:.3,hum:.2});await fade(0,900);
+  await D('เธอเลื่อนมือไปที่บานประตู ไม้เย็นและชื้น มีกลิ่นแป้งฝุ่นจาง ๆ…');
+  const sub=['… เอี๊ยด …','… เอี๊ยด … เอี๊ยด …','','…','',''];
+  for(let i=0;i<6;i++){SFX.creak();A.set({drone:.3+i*.12,hum:.2+i*.1});shake(.12+i*.07);if(sub[i])subtitle(sub[i],900);await wait(1000-i*80)}
+  await D('ประตูเปิดออกช้า ๆ… ช้า ๆ… จนสุดบาน','ข้างในว่างเปล่า มีแค่เสื้อผ้าเก่าผืนเดียวแขวนไว้ และบนผนังไม้ด้านใน มีรอยขีดด้วยดินสอบสูงขึ้นทีละปี ตั้งแต่สูงเท่าเด็กหกขวบ จนสูงเท่าหญิงสาว ข้างรอยมีแค่ตัวเลขปี ไม่มีชื่อ แม่คงวัดความสูงของลูกที่จำไม่ได้แล้ว ทุกปี เพราะใจยังรู้ว่าเขาคงโตขึ้นแล้ว','ใบข้าว|(ไม่มีอะไรเลย… แค่ตู้เก่า ๆ…)','เธอถอนหายใจโล่ง แล้วหันหลังกลับ');
+  A.set({drone:.95});SFX.whisper();await wait(700);
+  showScene('ghostface');SFX.scare();flash(350);shake(1.3);A.setMode('chase');await wait(1100);
+  await D('ใบหน้าซีดขาว ผมเปียกชุ่ม ลอยอยู่ห่างจากเธอแค่ฝ่ามือเดียว','“…เจอแล้ว…”');
+  await fade(1,150);hideScene();A.set({});F.flee=1;
+  await enterMap('paddy',3,11,3);await fade(0,400);
+  await D('ใบข้าว|(วิ่ง… วิ่งสิ!! อย่าหันหลังไปดู!!)');
+}
+defMap('hut',{name:'กระท่อมกลางทุ่งนา',sub:'',w:14,h:10,floor:'=',start:[6,7,0],
+cfg(){return F.night2?{dark:.72,tint:'8,6,20',plight:52,music:'sad',amb:{wind:.2,drone:.3}}:{dark:.05,wash:'rgba(255,214,150,.14)',music:'sad',amb:{wind:.1}}},
+build(m){
+  m.fill('W');m.rect(1,2,12,7,'=');m.rect(6,9,2,1,'=');
+  m.exit(6,9,2,1,'paddy',3,11,0,async()=>{if(F.night2)return});
+  m.o('flat',5,5,{w:4,h:3,c:'#4a3a2a',k:'rug'});
+  m.o('bed',1,3,{w:2,c:'#8a7a6a',hide:0,act:()=>hutClue('h1',['ที่นอนของคนแก่ ผ้าห่มผืนบางซักจนสีจาง มุมผ้ามีลายปักเล็ก ๆ เป็นรวงข้าว ปักแบบที่ใบข้าวเคยเห็นทุกคืนตอนเด็ก','ใบข้าว|(ลายนี้… เหมือนกับลายบนผ้าห่มของหนูทุกอย่าง… แต่คงบังเอิญ)'])});
+  m.o('box',3,3,{w:2,c:'#7a5a6a',c2:'#4a3a4a',act:()=>hutClue('h2',['ผ้าห่มผืนเล็ก ๆ ขนาดเด็กหกขวบ พับไว้อย่างเรียบร้อย ไม่มีเด็กคนไหนนอนที่นี่มายี่สิบปีแล้ว แต่ผ้าผืนนั้นหมายถูกซักและตากแดดจนหอมทุกวัน','ใบข้าว|(ใครสักคนยังรอเด็กคนนั้นกลับมานอนทุกวัน…)'])});
+  m.o('sewing',6,3,{act:()=>hutClue('h6',['จักรเย็บผ้าตัวเก่าของสองมือ ด้ายแดงกระสวยเดียวกับที่ผูกที่ข้อมือเธอยังคาอยู่ที่เข็ม','ปลายด้ายทั้งสองเส้นสั่นเบา ๆ เหมือนจำกันได้','ใบข้าว|(แม่เย็บผ้าเก่งอยู่คนเดียวทั้งหมู่บ้าน… แต่ก็ไม่เคยรองเท้าให้ใครคนเดียว)'])});
+  m.o('stove',9,3,{act:()=>hutClue('h5',['เตาถ่านเก่า หม้อข้าวต้มใบเล็ก และกะทะที่มีคราบไข่ทอดติดอยู่','แต่ในกระท่อมนี้ไม่มีชามใบที่สอง ไม่มีช้อนคู่ มีแค่ที่ของคนเดียวทุกอย่าง','ใบข้าว|(อยู่คนเดียวมานานแสนนาน… แต่ทำไข่ทอดทุกวันหนึ่งฟองทั้งที่ไม่กินไข่เอง)'])});
+  m.o('shrine',1,6,{act:()=>hutClue('h3',['ชั้นบูชาเล็ก ๆ มีไข่ต้มหนึ่งฟอง กับรองเท้าผ้าใบเด็กสีเหลืองข้างซ้ายข้างเดียว','ใบข้าว|(รองเท้าคู่ขวาของมัน… ยังอยู่ในลิ้นชักบ้านเก่าของหนู หนูเก็บไว้มาตลอดยี่สิบปี)','เธอกลั้นน้ำตาไม่ได้ แต่บอกตัวเองว่าเป็นแค่ความบังเอิญที่ไม่สมเหตุสมผล'])});
+  m.look('wmark',3,1,['ผนังเต็มไปด้วยรอยเล็บขูดซ้ำ ๆ นับพันครั้ง','“ฉันมีลูก ฉันมีลูก ฉันมีลูก  อย่าให้ลูกเข้ามาใกล้”','บางรอยจางจนแทบมองไม่เห็น — เหมือนถูกขูดซ้ำเพราะลืมว่าเคยเขียนไปแล้ว','ใบข้าว|(คนที่อยู่ที่นี่… กลัวจะลืมลูกของเขาเองมากแค่ไหน)'],{w:6,act:()=>hutClue('h4',['ผนังเต็มไปด้วยรอยเล็บขูดซ้ำ ๆ นับพันครั้ง','“ฉันมีลูก ฉันมีลูก ฉันมีลูก  อย่าให้ลูกเข้ามาใกล้”','บางรอยจางจนแทบมองไม่เห็น — เหมือนถูกขูดซ้ำเพราะลืมว่าเคยเขียนไปแล้ว','ใบข้าว|(คนที่อยู่ที่นี่… กลัวจะลืมลูกของเขาเองมากแค่ไหน)'])});
+  m.o('wardrobe',12,3,{act:async()=>{
+    if(F.night2){await D('(ตู้เสื้อผ้าเก่า ประตูแยมอยู่นิดหนึ่ง ไม่มีอะไรอยู่ข้างใน)');return}
+    if(hutN()<4){await D('ด้ายแดงที่ข้อมือกระตุกแรง ๆ ชี้ไปที่ตู้บานนั้น','ใบข้าว|(…ยังไม่กล้าเปิด ต้องรู้เรื่องคนที่นี่ให้มากกว่านี้ก่อน)');return}
+    await wardrobeOpen()}});
+  m.o('candle',11,6,{light:50});m.o('jar',12,7);m.o('bench',3,7,{w:2});
+  m.light(7,5,80,F.night2?'255,150,90':'255,220,160');
+  m.npc('jian',7,4,{pal:PJ,dir:2,show:()=>!!F.night2,act:async()=>{await D('ยายหมูทอด|(ฮัมเพลงเบา ๆ หันหน้าเข้าผนังไม่ตอบ)')}});
+  m.npc('spirit',7,5,{pal:{skin:'#d8dce0',hair:'#0a0a0e',top:'#e8e8f0',bot:'#e8e8f0',shoe:'#ccc',style:'long'},dir:0,show:()=>!!F.night2,act:async()=>{}});
+  m.trig(3,5,9,4,'finaleT',async()=>{if(!F.night2){F.finaleT=0;return}await finale()});
+}});
+async function finale(){
+  const J=G.map.npcs.find(n=>n.id==='jian'),SP=G.map.npcs.find(n=>n.id==='spirit');
+  setQuest('');A.setMode('sad');A.set({hum:.4,drone:.5,wind:.15});
+  await D('กลางดึก เทียนเล่มเดียวส่องแสงสีส้มในกระท่อม ยายหมูทอดนั่งหันหน้าเข้าผนัง เสียงฮัมเพลงขาดเป็นช่วง ๆ เหมือนลืมท่อนต่อไป','และข้างหลังยาย มีหญิงผมยาวชุดขาวเปียกน้ำ ยืนวางมือบนไหล่ยายอย่างอ่อนโยน เหมือนแม่กำลังกอดลูก');
+  await walk(G.p,7,7,30);G.p.dir=2;
+  await D('ใบข้าว|“ยายคะ…”','ยายหมูทอด|(ไม่หันมา) “หนูมาทำไมตอนนี้… ยายบอกให้มาพรุ่งนี้ไม่ใช่หรอกหรือ”','ยายหมูทอด|“หนีไปเถอะลูก… ยายไม่รู้หรอกว่าทำไม แต่มือของยาย… มันเริ่มไม่ใช่มือยายแล้ว”');
+  SFX.thud();A.setMode('tense');
+  await D('ยายหันมาช้า ๆ ดวงตาขาวซีดไม่มีม่านตา ในมือมีมีดเล่มเดียวกับที่ใช้หั่นผักเมื่อเช้า','พรายนับร้อย|(เสียงเด็กหญิงซ้อนเสียงยาย) “ยี่สิบปี… ข้านับไว้หนึ่งครั้งทุกคืน ในทุกคืนนางซ่อนแนบกับความลืมจนข้าหาไม่เจอ”','พรายนับร้อย|“แต่เจ้าเดินนำข้ามาเอง ด้วยเพลงของเจ้า… ด้วยความคิดถึงที่ไม่เคยหยุดก่อนหน้านี้”','ใบข้าว|“หนูรู้ค่ะ… หนูรู้หมดแล้ว เรื่องคลอง เรื่องข้อตกลง เรื่องที่แม่เดินถอยหลังออกจากบ้าน” (เธอยิ้มทั้งน้ำตา) “แม่เอาตัวเองแลกหนูไว้ ใช่ไหมคะ”','พรายนับร้อย|“…เก้าสิบ… เก้าสิบเอ็ด… เก้าสิบแปด…” (มือยายยกมีดขึ้นช้า ๆ)');
+  let tries=0,stay=false;
+  while(!stay){
+    const i=await ask('สายตาของแม่สั่นไหว น้ำตาไหลเป็นทางจากดวงตาขาว ผู้หญิงคนนี้ยังสู้อยู่ข้างใน…',['ถอยออกไป','เข้าไปกอดแม่']);
+    if(i===0&&tries<3){tries++;await D(tries<2?'เธอถอยไปสองก้าว แต่เสียงสะอื้นของยายที่ฝืนกลั้นไว้ ทำให้เท้าติดพื้น':'ใบข้าว|(แม่เคยถอยหลังจากหนูมาแล้วครั้งหนึ่ง ครั้งนี้หนูจะเดินไหน้าหาแม่เอง)')}
+    else stay=true;
+  }
+  await D('เธอถอดเสื้อกันหนาวออก เดินเข้าไปใกล้มือที่ถือมีดสั่นเทา ๆ แล้วคลุมไหล่ให้แม่เบา ๆ');
+  await walk(G.p,7,6,25);SFX.rustle();
+  await D('ใบข้าว|“ไม่หนาวแล้วนะคะ แม่”','…','นั่นคือตอนที่มีดแทงเข้ามา');
+  SFX.thud();flash(500);shake(1);A.setMode('none');A.set({});await fade(1,200);await wait(900);
+  showScene('hug');A.setMode('sad');A.set({wind:.1,hum:.3});await fade(0,900);
+  await D('ใบข้าวล้มลงบนตักของหญิงชรา ท่าเดียวกับที่เคยนอนทุกคืนตอนห้าขวบ','เธอหนาว และมืดมาก และในวินาทีสุดท้าย คนอายุยี่สิบหกก็กลับไปเป็นเด็กหกขวบ เธอทำอย่างเดียวที่เคยถูกสอนให้ทำเวลาหลงทาง','เธอร้องเพลง');
+  await D('ใบข้าว|“ข้าวเอ๋ย… ข้าวน้อย… รวงอ่อนของแม่…\nลมแรงอย่าแพ้… ฝนมา… อย่ากลัว…\nค่ำไหนมืดนัก… มองไม่เห็นตัว…”','เสียงเธอขาดไป เธอไม่มีแรงร้องวรรคสุดท้าย');
+  SFX.chime();await D('ในความเงียบนั้น มีเสียงแหบพร่าเสียงหนึ่งร้องต่อ โดยที่เจ้าของเสียงไม่รู้ตัว','ยายหมูทอด|“…ร้องเพลงนี้รัว ๆ… แม่จะหาเจอ”');
+  flash(900);A.set({});
+  await D('แล้วทุกอย่างก็กลับมา ยี่สิบปีกลับมาในลมหายใจเดียว ไข่ฟองเดียว เปียสองข้าง กระดุมเม็ดนั้น คืนที่คลอง ชื่อของลูก');
+  await D('แม่|“…ใบข้าว?”','แม่ประคองหน้าลูกด้วยมือที่เปื้อนเลือดลูก กรีดร้อง กดแผล เรียกให้ใครก็ได้มาช่วย ในกระท่อมที่แม่เลือกเองเพราะไม่มีใครได้ยิน','แม่|“ไม่ ไม่ ไม่ลูก แม่อยู่ตรงนี้แล้ว แม่ต้องทำอะไรไม่ได้เอาชื่อหนูไว้แล้ว แม่ทำอะไรละลูก…”');
+  await D('ใบข้าว|“แม่ชื่อเจียน ใช่ไหมคะ”','แม่|“…ใช่ แม่ชื่อเจียน แม่ชื่อเจียน… และหนูชื่อใบข้าว แม่ตั้งเองตอนหนูยังอยู่ในท้อง”','ใบข้าว|“หนูรู้หมดแล้วค่ะ แม่ไม่ต้องอธิบาย หนูเห็นแม่กับคลองนั้นแล้ว แม่ซ่อนหนูไว้ในตู้เพื่อให้หนูรอด แล้วเดินถอยหลังไปให้มันตามแม่แทนหนู”','แม่|“…แม่ขอโทษ แม่ขอโทษลูก… ทำไมหนูถึงตามหาแม่จนได้ละ”','ใบข้าว|“ก็แม่บอกเองไงคะ ว่าถ้าแม่หลง หนูก็ต้องเป็นคนมาหาแม่”');
+  A.set({hum:.8,drone:.6});SFX.whisper();flash(250);
+  await D('พรายนับร้อยยืนนิ่งอยู่ข้างหลัง มือที่เคยบีบไหล่แม่เสียงไม่กี่วันก่อน บัดนี้สั่นและบางเหลือเกิน','พรายนับร้อย|(เสียงเด็กเล็ก ๆ แผ่วเหลือเกิน) “ข้าไม่ได้อยากกินใครหรอก… ข้าคือเด็กที่เล่นซ่อนแอบในคลอง นับถึงร้อยแล้ว ไม่มีใครมาหา”','พรายนับร้อย|“คนเดียวที่แหงนหน้ามาหาได้ คือผู้หญิงคนนี้ที่คุกเข่าลงมาตอบเสียงข้า ข้าเลยจะให้นางซ่อนได้ไม่เจอใครเลย… เพราะถ้าเจอแล้ว ก็จบเกม”','ใบข้าว|(กดแผลไว้หายใจเป็นจังหวะ) “แล้วคนที่เป็นผู้หาละคะ… ใครเคยหาเธอบ้างไหม”');
+  await D('เงาหญิงชุดขาวนิ่งไป เหมือนคำถามนั้นเป็นครั้งแรกในรอบร้อยปี','ใบข้าว|“หนูเองค่ะ หนูมาแล้ว เจอแล้วนะ… เจอแล้วทั้งแม่… และเธอด้วย”');
+  SFX.good();A.set({hum:.2});
+  await D('เงาหญิงชุดขาวสั่นเหมือนเด็กที่กำลังจะร้องไห้ ผมยาวเปียกชุ่มค่อย ๆ แห้ง และสั้นลง จนกลายเป็นเด็กหญิงตัวเล็ก ๆ ที่เย็นและเปียกสุดใจ','เด็กหญิง|“…เจอข้าแล้วเหรอ… ข้านับมาตั้งนาน… ข้าเพิ่งจะรู้ว่าควรหยุดนับได้แล้ว”','เธอยิ้มให้เด็กน้อยคนนั้นทั้งที่เลือดยังไหล และแม่ก็ไม่เคยมองไม่เห็นว่าเธอกำลังจะจากไปอยู่แล้วเหมือนกัน');
+  flash(1000);await D('แสงอ่อน ๆ ค่อย ๆ กลายเป็นหิ่งห้อยบนผนังไม้เก่า แล้วเงานั้นก็หายไป พร้อมเสียงนับเลขที่ไม่มีวันนับถึงร้อยอีกแล้ว');
+  A.set({wind:.1,hum:.5});
+  await D('ใบข้าวมองหน้านั้น หน้าที่เธอลืมไปยี่สิบปี แล้วเธอก็ยิ้ม','ใบข้าว|“อ๋อ… แม่หน้าตาแบบนี้เอง”','แม่|“อย่าหลับนะลูก อย่าหลับนะ ใครบ้าง ช่วยด้วย…”','ใบข้าว|“หนูไม่ได้หลับหรอกค่ะ… หนูแค่ซ่อนอยู่ แม่สอนหนูเองว่าห้ามออกจนกว่าแม่จะมาเปิดเอง”','ใบข้าว|“หนูนับถึงร้อยได้แล้วนะคะ… แม่แค่นับถึงร้อยแล้วมาหาหนูนะคะ”','แม่|“ไม่… ไม่ แม่ไม่นับหรอก แม่แค่กอดหนูไว้…”','ใบข้าว|“แม่ไม่มาสักทีมายี่สิบปี… หนูเลยมาหาเอง”');
+  await D('มือเธอยกขึ้นแตะแก้มแม่ เบาเหมือนมือเด็ก ด้ายแดงที่ข้อมือเธอ ปลายอีกข้างผูกอยู่กับข้อมือของแม่มาตลอด','ใบข้าว|“เจอแล้ว… ดวงใจของหนู”','แล้วมือนั้นก็ตกลง');
+  await fade(1,1400);hideScene();A.setMode('none');await wait(800);
+  showScene('wall',8);A.setMode('sad');A.set({wind:.1});await fade(0,1200);
+  await D('สามวันต่อมา ผู้ใหญ่ชมกับตำรวจพังประตูกระท่อมเข้าไป เพราะยายหมูทอดไม่มาวางของที่ตลาดสามวันแล้ว','พบหญิงชรานั่งกอดศพหญิงสาวไว้บนตัก ถักเปียให้ศพอย่างเรียบร้อย ห่มเสื้อกันหนาวให้ ด้ายแดงเส้นเดียวผูกข้อมือทั้งสองคนไว้ด้วยกัน');
+  await D('ตำรวจ|“ยายครับ ยายจำได้ไหมครับ เกิดอะไรขึ้น”','ยายเจียน|“จำได้หมดค่ะ… ทุกอย่าง ชื่อฉันเจียน ลูกฉันชื่อใบข้าว ลูกฉันเล่นซ่อนแอบเก่งที่สุดในโลก”','เธอยิ้มทั้งน้ำตา นี่คือสิ่งที่โหดร้ายที่สุด เธอไม่ลืมอีกแล้ว เธอจำได้ทุกเช้าที่เธอเคยวางไข่ต้มให้เด็กที่ไม่มีใครจำชื่อได้หน้าศาลหน้าหมู่บ้าน ทุกเช้า เป็นเวลายี่สิบปี','ยายเจียน|“ชู่… เบา ๆ นะพ่อ ลูกฉันเขาซ่อนอยู่ ฉันต้องนับให้ถึงร้อยก่อน แล้วจะไปหาเขา”','เธอลูบผมศพนั้น และยิ้มอย่างอ่อนโยน เธอไม่ได้บ้า เธอแค่เลือกที่จะทำสิ่งเดียวที่เธอเคยทำมาตลอด','ยายเจียน|“ฉันต้องนับถึงร้อยก่อน แล้วจะไปหาเขา”','“…เก้าสิบแปด”','“…เก้าสิบเก้า”','เช้าวันนั้น เธอหลับไปทั้งที่ยังกอดลูกอยู่ และไม่ตื่นขึ้นมาอีก');
+  SFX.scratch();await D('บนผนังข้างตัวเธอ ใต้รอยเล็บเก่านับพันที่เขียนว่า “ฉันมีลูก” มีรอยใหม่อยู่บรรทัดเดียว','“ร้อย. แม่มาแล้วนะลูก”');
+  await D('ที่ศาลหน้าหมู่บ้าน เช้าวันถัดมา เด็กชายต้อมวางข้าวสวยกับไข่ต้มใหม่ แต่ครั้งนี้วางสองชุด','เขาไม่รู้หรอกว่าใครเคยวางของเซ่นทุกเช้าตลอดยี่สิบปี แต่เขารู้ว่าครั้งนี้ สองคนที่ไม่มีใครจำชื่อได้ กำลังหิวพอกัน');
+  await fade(1,1800);hideScene();A.setMode('none');A.set({});Store.clear();G.mode='title';G.map=null;setQuest('');
+  await fade(0,1);uiShow(`<h1>${L('จบ','The End')}</h1><p>“เจอแล้ว… ดวงใจของหนู”</p><p class="dim">ขอบคุณที่เล่น “ซ่อนแอบ” จนจบ<br>เนื้อเรื่องต้นฉบับ: ผู้ใช้ · ภาพ เสียง และเกม: สร้างด้วยโค้ดทั้งหมด</p><button class="btn px" id="bAg">กลับหน้าแรก</button>`);$('ui').style.background='#000';
+  $('bAg').onclick=()=>{uiHide();toTitle()};
+}
+try{const _oldJ=JOURNAL;JOURNAL=function(){
+  let h='';try{h=_oldJ()}catch(e){}
+  const L2=[];
+  if(F.hDischarged||F.hMorning)L2.push('ในฝัน หนูเห็นแม่เดินถอยหลังออกไป และผีผู้หญิงคนนั้นเดินตามแม่ไป แม่ชื่อ <b>เจียน</b> แม่ยอมให้พรายตามรอยกินความทรงจำทุกคืน จนลืมแม้แต่หนู เพื่อให้ความคิดถึงของแม่ไม่ชี้ทางมาหาหนู');
+  if(F.v2a||F.v2b||F.v2c||F.v2d)L2.push('หมู่บ้านดงเงียบ: ชาวบ้านบอกว่ามียายแก่ย้ายมาใหม่ จำชื่อตัวเองไม่ได้ คนเรียกว่า “ยายหมูทอด” อยู่กระท่อมกลางทุ่งนาฝั่งตะวันตก ('+clueN()+'/4)');
+  if(F.v2d)L2.push('ผู้ใหญ่ชมเตือน: ถ้าได้ยินเสียงลึกลับกลางทุ่งนา <b>อย่าทัก อย่าตาม อย่าตอบ ให้เดินตามทางไป</b>');
+  if(F.hutIn)L2.push('กระท่อมกลางทุ่ง: ผ้าห่มลายรวงข้าว ผ้าห่มเด็กที่ซักทุกวัน รองเท้าข้างเดียว ไข่ต้มฟองเดียว และผนังที่เขียนว่า “ฉันมีลูก” — คนที่อยู่ที่นี่รักลูกจนลืมไม่ลง');
+  if(F.met)L2.push('ยายหมูทอดที่ตลาด… หน้าคุ้นจนใจสั่น ฮัมเพลงเดียวกันกับแม่ เธอยังไม่รู้ชื่อตัวเอง แต่ใจดีกับทุกคน หนูเลยช่วยเธอทำงานแทนการอยู่ใกล้ ๆ');
+  if(F.night2)L2.push('ยายบอกว่าจะกลับกระท่อมก่อนมืด แต่ผียืนอยู่ในยามเงาน้ำฝนแล้ว — ต้องไปให้ถึงกระท่อมก่อนมัน');
+  return h+(L2.length?'<hr><b>บทสุดท้ายของการตามหา</b><br>'+L2.map(t=>'• '+t).join('<br>'):'');
+}}catch(e){console.error(e)}
+async function phoneScene(){
+  await D('เธอยกหูโทรศัพท์ขึ้นช้า ๆ','ใบข้าว|“…ฮัลโหล”');
+  A.set({drone:.4});SFX.whisper();
+  await D('เสียงซ่า… แล้วมีเสียงสะอื้นเบา ๆ ลอดออกมาจากปลายสาย','เสียงร้องไห้ของผู้หญิงคนหนึ่ง… ที่พยายามกลั้นไม่ให้ดัง กลั้นจนเสียงสั่น');
+  await D('เสียงในสาย|(สะอื้น) “…ฮึก… แม่คิดถึงหนูจนใจจะขาด… แต่หนูอย่ามา… อย่ามาหาแม่เลยนะ…”','เสียงในสาย|“…แม่ไม่ได้อยากไป… ทุกคืนแม่นอนหันหน้าไปทางที่หนูอยู่… ทุกคืนเลยลูก…”','ใบข้าว|“…แม่… แม่เหรอคะ… แม่! บอกหนูมาสิคะ แม่อยู่ที่ไหน!”','เสียงในสาย|“…อย่าร้องเพลงนั้นอีก… มันได้ยินเพลงของหนู… มันตามเสียงนั้นมา…”');
+  await D('มือของใบข้าวแข็งค้างอยู่บนหูโทรศัพท์ เธอควรจะวางสาย แต่เธอทำไม่ได้','เพราะเสียงร้องไห้นั้น… เหมือนมีมือคู่หนึ่งเอื้อมผ่านสายมาจับหัวใจเธอ');
+  SFX.thud();G.map.dark=.84;G.map.tint='2,4,8';A.setMode('chase');A.set({drone:.7});shake(.5);
+  await D('ไฟทุกดวงในทางเดินดับพร้อมกัน','เสียงสะอื้นหยุดลง และมีเสียงใหม่แทรกเข้ามา… ช้า ๆ… ใกล้เข้ามาเรื่อย ๆ','“…แม่… แม่… หนูคิดถึงแม่…”','เสียงเด็กหญิงตัวเล็ก ๆ… เสียงที่เธอจำได้ทันที เพราะมันคือเสียงของตัวเองเมื่อยี่สิบปีก่อน');
+  F.hChase=1;
+  const gh=spawnGhost(3,5,{st:'chase',sp:60,sight:120,patrol:[[12,5],[18,5]]});gh.noKill=1;G.grace=999;G.p.dir=1;
+  let said=0;
+  for(;;){
+    const dx=G.p.x-gh.x,dy=G.p.y-gh.y,d=Math.hypot(dx,dy);if(d<13)break;
+    gh.x+=dx/d*30*.033;gh.y+=dy/d*30*.033;gh.t+=.033;A.heart=clamp(1-d/150,.3,1);
+    if(d<110&&said<1){said=1;SFX.whisper();subtitle('… แม่ … ',1400)}
+    if(d<70&&said<2){said=2;SFX.whisper();subtitle('… คิดถึงแม่ … คิดถึงแม่ …',1400);shake(.3)}
+    if(d<36&&said<3){said=3;subtitle('… หนูอยู่นี่ … ทำไมแม่ไม่มา …',1400);SFX.thud()}
+    await wait(33);
+  }
+  SFX.scare();flash(350);shake(1);A.heart=1;
+  await D('ขาของใบข้าวไม่ยอมขยับ เหมือนถูกตรึงไว้กับพื้น','ใบหน้าซีดขาวที่ปรกด้วยผมเปียกน้ำ ห่างจากเธอไปเพียงฝ่ามือเดียว กลิ่นน้ำคลองเน่า ๆ ลอยมาพร้อมเสียงกระซิบ','“…คิดถึงของเธอ… ดังที่สุดเลย…”');
+  await D('ใบข้าว|(วิ่ง… วิ่งสิ!!)');
+  quest('วิ่งหนีไปทางปลายทางเดินด้านขวา! (กด Shift = วิ่ง)');autosave();
+}
+async function visionNight(){
+  await fade(1,500);showScene('wardrobe');A.setMode('none');A.set({drone:.6,hum:.2});await fade(0,800);
+  await D('ในความมืด เสียงฮัมเพลงของแม่พาเธอย้อนกลับไปที่ตู้เสื้อผ้าตัวนั้น','ครั้งนี้เธอไม่ได้เป็นเด็กที่ทำได้แค่ปิดหู… เธอได้ยินทุกอย่างที่ผู้ใหญ่ในตัวเองไม่เคยกล้าจำ','เสียงเท้าหนัก ๆ ของพ่อ เสียงมีดฟันลงบนโต๊ะ เสียงตะโกนที่ฟังไม่เป็นภาษา','แต่ไม่มีเสียงแม่ร้อง… แม่ไม่ร้องเลยสักคำ เพราะแม่รู้ว่าลูกกำลังฟังอยู่');
+  SFX.thud();SFX.knock();
+  await D('แม่|(กระซิบผ่านรอยแยกของบานตู้ เสียงสั่นแต่ยิ้ม) “ฮัมเพลงของเราในใจนะลูก… ฮัมให้ดังที่สุด แม่จะฟังอยู่ตรงนี้”','เด็กหญิงเอามือปิดหู แล้วฮัมเพลงที่แม่สอนซ้ำแล้วซ้ำอีก จนน้ำตาเปียกแขนเสื้อ','แล้วเสียงทุกอย่างก็หยุดลง… มีเสียงน้ำหยด เสียงเท้าเปียก ๆ ย่ำบนพื้นไม้ และเงาสีขาวเงาหนึ่งเดินผ่านรอยแยกไป ผมยาวลากพื้น ตัวเปียกโชก');
+  SFX.whisper();
+  await D('เสียงของพ่อขาดหายไปกลางคำ เหลือเพียงเสียงน้ำไหลซู่ เหมือนทั้งบ้านจมอยู่ใต้คลอง','ใบข้าว|(แม่… แม่อยู่ไหน… หนูยังฮัมอยู่นะ… แม่ยังฟังอยู่ไหม…)');
+  await fade(1,600);showScene('canal');A.setMode('sad');A.set({wind:.2,drone:.5});await fade(0,800);
+  await D('คืนเดียวกัน ที่ริมคลองหลังบ้าน แม่คุกเข่าอยู่ ท้องมีแผลที่ยังไม่แห้ง เธอกุมมือสองข้างไว้เหมือนกำลังสวดมนต์','แม่|“ขอร้อง… ลูกฉันยังอยู่ในบ้าน… ฉันยอมให้ทุกอย่าง”','สิ่งที่โผล่ขึ้นมาจากน้ำไม่ใช่ผีธรรมดา มันคือ “พรายตามรอย” เด็กที่จมน้ำตายตั้งแต่ก่อนใครจำได้ และไม่เคยมีใครคิดถึงมันเลยสักคน','มันกินความคิดถึงของคนเป็นแทนอาหาร และมันตามไปหาคนที่คิดถึงใครสักคนมากที่สุดเสมอ');
+  await D('พรายตามรอย|“…ความกลัวเสียลูกของเจ้า… ดังจนข้าได้ยินถึงก้นคลอง… ข้าหิว…”','แม่|“ข้ายกให้ ความคิดถึงของข้ามีเท่าไรเอาไปให้หมด… แต่อย่าไปตามหาลูกข้า”','พรายตามรอย|“…ตราบใดที่เจ้ายังคิดถึงเขา… ข้าตามรอยนั้นไปถึงตัวเขาได้…”','แม่|(เงียบนานมาก แล้วพูดด้วยเสียงที่ไม่เหมือนเสียงตัวเอง) “…ถ้าอย่างนั้น… ให้ข้าลืมเขาเสีย”');
+  await D('แม่|“กินความทรงจำของข้าไปทีละอย่าง หน้าลูก ชื่อลูก เสียงลูก ไข่ฟองนั้น เพลงนั้น… จนข้าไม่เหลืออะไรให้คิดถึง เจ้าจะได้ไม่มีรอยให้ตามไปหาเขา”','แม่|“…แต่ขอข้อเดียว ให้ข้าลืมเขา ไม่ใช่ให้เขาลืมข้า”');SFX.chime();
+  await D('พรายตามรอย|“…ตกลง…”','น้ำในคลองสงบลงทันที สิ่งนั้นจมกลับไป พร้อมกับพ่อที่ไม่เคยได้กลับบ้านอีก');
+  await fade(1,600);showScene('leave');A.setMode('sad');A.set({wind:.15});await fade(0,800);
+  await D('เช้าวันรุ่งขึ้น แม่เห็นมันยืนอยู่หลังต้นไม้หน้าบ้านจ้องมาที่ลูก เธอจึงรู้ว่า ตราบใดที่เธอยังอยู่ใกล้ลูก มันก็จะอยู่ใกล้ลูกด้วย','แม่ถักเปียให้ลูกนานกว่าทุกวัน ติดกระดุมเสื้อแล้วแกะออกแล้วติดใหม่ เพราะรู้ว่านี่คือครั้งสุดท้ายที่จะได้จับ','แม่|“วันนี้เล่นซ่อนแอบกันนะ… หนูหลับตา ร้องเพลงของเรา แล้วแม่จะกลับมาหา”','เธอเดินถอยหลังไปตลอดทาง เพราะอยากจำหน้าลูกให้ได้นานที่สุด… และเพื่อให้สิ่งนั้นเดินตามเธอ ไม่ใช่ตามลูก','มันตามไปจริง ๆ — ตลอดยี่สิบปี');
+  await D('ทุกคืน แม่ขูดผนังด้วยเล็บ “ฉันมีลูก ฉันมีลูก” เพื่อจะจำให้ได้อีกสักคืน และทุกเช้า มันก็กินไปอีกหนึ่งอย่าง','จนวันที่แม่จำอะไรไม่ได้เลย แม้แต่ชื่อตัวเอง… ความคิดถึงของแม่ก็เหลือศูนย์ มันไม่มีอะไรให้ตามอีก','มันจึงมองหาเสียงที่คิดถึงใครสักคนดังที่สุดต่อไป… และเสียงนั้นคือเด็กหญิงที่ยังร้องเพลงเรียกแม่อยู่ทุกคืน');
+  await D('ใบข้าว|(แม่ไม่ได้ทิ้งหนู… แม่ยอมลืมหนู เพื่อให้หนูรอด)','ใบข้าว|(แต่ยิ่งแม่ลืม… หนูก็ยิ่งคิดถึงแม่ ยิ่งคิดถึง ผีก็ยิ่งตามหนูมา)','ใบข้าว|(ยี่สิบปีที่หนูตามหาแม่ ทุกครั้งที่หนูร้องเพลงนั้น… หนูกำลังเป็นแสงนำทางให้มันมาหาแม่เอง)');
+  SFX.thud();A.set({});await fade(1,900);hideScene();
+}
+async function wardrobeScene(){
+  await fade(1,500);showScene('wardrobe');A.setMode('none');A.set({drone:.7});await fade(0,700);
+  await D('ในตู้แคบและมืด มีกลิ่นผ้าเก่ากับกลิ่นไม้','เสียงประตูกระแทก เสียงของหล่นแตก เสียงตะโกนที่ฟังไม่เป็นภาษา','แม่|(เสียงนุ่มเหมือนทุกคืน) “ไม่เป็นไรจ้ะ ไม่เป็นไร… เล่นกันอยู่เฉย ๆ”');SFX.thud();
+  await D('เด็กหญิงเอามือปิดหู แล้วฮัมเพลงที่แม่สอน เสียงเล็ก ๆ สั่น ๆ','ใบข้าว|“ข้าวเอ๋ย… ข้าวน้อย… รวงอ่อนของแม่…”');SFX.thud();
+  await D('มีเสียงอื่นดังขึ้น — แต่ไม่มีเสียงร้อง แม่ไม่ร้องเลยสักคำ','ใบข้าว|(แม่ไม่ร้อง… แปลว่าแม่ไม่เป็นไร… แม่กำลังเล่นอยู่)');
+  A.set({});await D('แล้วทุกอย่างก็เงียบ… นานจนเธอฮัมต่อไม่ไหว');
+  await fade(1,700);hideScene();F.d_hid=1;
+  const mom=G.map.npcs.find(n=>n.id==='mom');[mom.x,mom.y]=tp(13,4);mom.dir=3;G.p.x=14*16+8;G.p.y=4*16+14;G.p.dir=1;
+  G.map.dark=.25;G.map.tint='30,20,10';A.setMode('sad');A.set({wind:.1});await fade(0,800);
+  await D('ประตูตู้เปิดออกช้า ๆ','แม่|“เจอแล้ว… ดวงใจของแม่”','มีรอยเลือดแห้งที่มุมปากแม่ แม่ยิ้มแล้วเอาแขนเสื้อเช็ดออกอย่างรวดเร็ว','ใบข้าว|“แม่เจ็บไหม”','แม่|“ไม่เจ็บเลยจ้ะ แม่ชนะซ่อนแอบทุกครั้งอยู่แล้ว”','แม่|“แม่ขอโทษนะ… ที่หนูต้องเก่งเรื่องรอคนมากขนาดนี้”');
+  await D('หลังคืนนั้น พ่อไม่เคยกลับมาที่บ้านอีก','บ้านเรามีกันสองคน — แต่แม่ยังร้องเพลงทุกคืน เหมือนไม่เคยมีอะไรเกิดขึ้น');
+  await note('สมุดบันทึกของใบข้าว','เมื่อโตขึ้นหนูถึงรู้\nว่าเกมซ่อนแอบของเรา ไม่ใช่เกม\n\nแม่ซ้อมให้หนูเอาตัวรอด\nด้วยวิธีเดียวที่แม่คิดออก\nคือทำให้มันเป็นเรื่องสนุก\n\nแม่จ๋า… หนูไม่โกรธแม่เลย\nหนูแค่อยากเป็นคนหาแม่เจอบ้าง\nสักครั้ง');
+  await fade(1,900);showScene('path');A.setMode('sad');await fade(0,900);
+  await D('ในฝัน ภาพเหมือนเมื่อเช้าวันนั้นกลับมา แม่เดินถอยหลังไปไกลขึ้นเรื่อย ๆ','เธอพยายามวิ่งตาม แต่ขาเล็ก ๆ ก้าวไม่ออก','…ใบข้าว… ใบข้าว…');
+  A.set({hum:.9});await D('เสียงเรียกดังขึ้นจากที่ไหนสักแห่งเหนือหัว พร้อมเสียงฮัมเพลงที่คุ้นเคยจนเจ็บอก','“ข้าวเอ๋ย… ข้าวน้อย… รวงอ่อนของแม่…”');
+  await fade(1,1200);hideScene();A.set({});F.hosp=1;setQuest('');
+  await enterMap('hospital',4,5,0);await fade(0,1600);
+  await D('เธอลืมตาขึ้นช้า ๆ เพดานสีขาวหม่น กลิ่นยาฆ่าเชื้อ เสียงเครื่องวัดชีพจรดังเป็นจังหวะ','ใบข้าว|“…ที่นี่ที่ไหน”','ด้ายแดงที่ข้อมือยังอยู่ — ปลายด้ายตึงเล็กน้อย ชี้ไปทางประตูห้อง');
+  setQuest('เดินออกไปดูที่ทางเดินหน้าห้อง');
+}
+async function finale(){
+  const J=G.map.npcs.find(n=>n.id==='jian'),SP=G.map.npcs.find(n=>n.id==='spirit');
+  setQuest('');A.setMode('sad');A.set({hum:.4,drone:.5,wind:.15});
+  await D('กลางดึก เทียนเล่มเดียวส่องแสงสีส้มในกระท่อม ยายหมูทอดนั่งหันหน้าเข้าผนัง เสียงฮัมเพลงขาดเป็นช่วง ๆ เหมือนลืมท่อนต่อไป','และข้างหลังยาย มีหญิงผมยาวชุดขาวเปียกน้ำ ยืนวางมือบนไหล่ยายอย่างอ่อนโยน เหมือนกำลังกอด');
+  await walk(G.p,7,7,30);G.p.dir=2;
+  await D('ใบข้าว|“ยายคะ…”','ยายหมูทอด|(ไม่หันมา) “หนูมาทำไมตอนนี้… หนีไปเถอะลูก ยายไม่รู้หรอกว่าทำไม แต่คืนนี้ใจยายคิดถึงหนูจนเจ็บ… ทั้งที่ยายเพิ่งเจอหนูแค่สองวัน”','ยายหมูทอด|“มือของยาย… มันเริ่มไม่ใช่มือยายแล้ว”');
+  SFX.thud();A.setMode('tense');
+  await D('ยายหันมาช้า ๆ ดวงตาขาวซีดไม่มีม่านตา ในมือมีมีดเล่มเดียวกับที่ใช้หั่นผักเมื่อเช้า','พรายตามรอย|(เสียงเด็กหญิงซ้อนเสียงยาย) “ยี่สิบปี… ข้าตามความคิดถึงของนางมาตลอด แต่ยิ่งนางลืม ความคิดถึงก็ยิ่งเบา จนข้าแทบไม่ได้ยิน”','พรายตามรอย|“แล้วก็มีเสียงเพลงของลูกนางดังขึ้นแทน ดังที่สุดที่ข้าเคยได้ยิน… เจ้าเดินนำข้ามาหานางเองแหละ”','ใบข้าว|“หนูรู้หมดแล้วค่ะ… แม่ยอมลืมหนู เพื่อให้ความคิดถึงของแม่ไม่ชี้ทางมาหาหนู” (เธอยิ้มทั้งน้ำตา) “แต่แม่คะ ความคิดถึงมันลบไม่ได้หรอกค่ะ แม่ลบของแม่ได้ แต่ลบของหนูไม่ได้”');
+  let tries=0,stay=false;
+  while(!stay){
+    const i=await ask('มือของแม่สั่นไหว น้ำตาไหลเป็นทางจากดวงตาขาว ผู้หญิงคนนี้ยังสู้อยู่ข้างใน…',['ถอยออกไป','เข้าไปกอดแม่']);
+    if(i===0&&tries<3){tries++;await D(tries<2?'เธอถอยไปสองก้าว แต่เสียงสะอื้นของยายที่ฝืนกลั้นไว้ ทำให้เท้าติดพื้น':'ใบข้าว|(แม่เคยถอยหลังจากหนูมาแล้วครั้งหนึ่ง ครั้งนี้หนูจะเดินไหน้าหาแม่เอง)')}
+    else stay=true;
+  }
+  await D('เธอถอดเสื้อกันหนาวออก เดินเข้าไปใกล้มือที่ถือมีดสั่นเทา ๆ แล้วคลุมไหล่ให้แม่เบา ๆ');
+  await walk(G.p,7,6,25);SFX.rustle();
+  await D('ใบข้าว|“ไม่หนาวแล้วนะคะ แม่”','…','นั่นคือตอนที่มีดแทงเข้ามา');
+  SFX.thud();flash(500);shake(1);A.setMode('none');A.set({});await fade(1,200);await wait(900);
+  showScene('hug');A.setMode('sad');A.set({wind:.1,hum:.3});await fade(0,900);
+  await D('ใบข้าวล้มลงบนตักของหญิงชรา ท่าเดียวกับที่เคยนอนทุกคืนตอนห้าขวบ','เธอหนาว และมืดมาก และในวินาทีสุดท้าย คนอายุยี่สิบหกก็กลับไปเป็นเด็กหกขวบ เธอทำอย่างเดียวที่เคยถูกสอนให้ทำเวลาหลงทาง','เธอร้องเพลง');
+  await D('ใบข้าว|“ข้าวเอ๋ย… ข้าวน้อย… รวงอ่อนของแม่…\nลมแรงอย่าแพ้… ฝนมา… อย่ากลัว…\nค่ำไหนมืดนัก… มองไม่เห็นตัว…”','เสียงเธอขาดไป เธอไม่มีแรงร้องวรรคสุดท้าย');
+  SFX.chime();await D('ในความเงียบนั้น มีเสียงแหบพร่าเสียงหนึ่งร้องต่อ โดยที่เจ้าของเสียงไม่รู้ตัว','ยายหมูทอด|“…ร้องเพลงนี้รัว ๆ… แม่จะหาเจอ”');
+  flash(900);A.set({});
+  await D('แล้วทุกอย่างก็กลับมา ยี่สิบปีกลับมาในลมหายใจเดียว ไข่ฟองเดียว เปียสองข้าง กระดุมเม็ดนั้น คืนที่คลอง ชื่อของลูก และความคิดถึงทั้งยี่สิบปีที่อัดแน่นอยู่ในอก');
+  await D('แม่|“…ใบข้าว?”','แม่ประคองหน้าลูกด้วยมือที่เปื้อนเลือดลูก กรีดร้อง กดแผล เรียกให้ใครก็ได้มาช่วย ในกระท่อมที่แม่เลือกเองเพราะไม่มีใครได้ยิน','แม่|“ไม่ ไม่ ไม่ลูก แม่อยู่ตรงนี้แล้ว แม่แค่อยากให้หนูปลอดภัย… แม่ไม่ได้อยากให้มันเจอหนูเลย”');
+  await D('ใบข้าว|“แม่ชื่อเจียน ใช่ไหมคะ”','แม่|“…ใช่ แม่ชื่อเจียน… และหนูชื่อใบข้าว แม่ตั้งเองตอนหนูยังอยู่ในท้อง”','ใบข้าว|“หนูคิดถึงแม่ทุกวันเลยนะคะ ตั้งแต่วันนั้น หนูทอดไข่ฟองเดียวกินคนเดียวมายี่สิบปี และทุกครั้งก็อยากให้แม่แบ่งกินด้วย”','แม่|“แม่ก็คิดถึงหนู… แม้ตอนจำหนูไม่ได้ มือแม่ก็ยังต้มไข่ให้หนูทุกเช้า ทั้งที่แม่ไม่รู้ว่าเพื่อใคร”','ใบข้าว|“หนูรู้หมดแล้วค่ะ แม่ไม่ต้องอธิบายอะไร หนูเห็นแม่กับคลองนั้นแล้ว ขอบคุณที่แม่ยอมลืมหนูเพื่อให้หนูปลอดภัย”');
+  A.set({hum:.8,drone:.6});SFX.whisper();flash(250);
+  await D('เงาหญิงชุดขาวยืนนิ่งอยู่ข้างหลัง มือบางจนแทบมองไม่เห็นสั่นอยู่บนไหล่แม่','พรายตามรอย|(เสียงเด็กเล็ก ๆ แผ่วเหลือเกิน) “…ข้าไม่ได้อยากทำร้ายใคร… ข้าจมน้ำตายตอนเล่นซ่อนแอบ และไม่มีใครคิดถึงข้าอยู่เลยสักคน… ข้าเลยหิวความคิดถึงของคนอื่นมาตลอด”','ใบข้าว|(กดแผลไว้ หายใจเป็นจังหวะ) “คุณเหงาเหมือนหนูใช่ไหมคะ… เมื่อยี่สิบปีหนูก็คิดถึงคนคนหนึ่งจนไม่มีใครบอกได้ว่ามันเจ็บแค่ไหน”');
+  await D('เงาหญิงชุดขาวนิ่งไป เหมือนไม่เคยมีใครพูดอย่างนี้กับมันมาก่อน','ใบข้าว|“ถ้าหนูจะจำคุณไว้ ในเพลงของเรา คุณจะหิวน้อยลงไหมคะ”');
+  SFX.good();A.set({hum:.2});
+  await D('เงาหญิงชุดขาวสั่นเหมือนเด็กที่กำลังจะร้องไห้ ผมยาวเปียกชุ่มค่อย ๆ แห้ง และสั้นลง จนกลายเป็นเด็กหญิงตัวเล็ก ๆ ที่เย็นและเปียกสุดใจ','เด็กหญิง|“…จะมีคนคิดถึงข้าเหรอ… ข้าไม่เคยได้ยินคำนั้นเลย… อุ่นจัง”','เธอยิ้มให้เด็กน้อยคนนั้นทั้งที่เลือดยังไหล และแม่ก็ไม่เคยมองไม่เห็นว่าเธอกำลังจะจากไปอยู่แล้วเหมือนกัน');
+  flash(1000);await D('แสงอ่อน ๆ ค่อย ๆ กลายเป็นหิ่งห้อยบนผนังไม้เก่า แล้วเงานั้นก็หายไป เหลือเพียงเพลงที่เสียงเด็กหญิงคนนั้นยังฮัมตามไปจนไกล');
+  A.set({wind:.1,hum:.5});
+  await D('ใบข้าวมองหน้านั้น หน้าที่เธอลืมไปยี่สิบปี แล้วเธอก็ยิ้ม','ใบข้าว|“อ๋อ… แม่หน้าตาแบบนี้เอง”','แม่|“อย่าหลับนะลูก อย่าหลับนะ ใครบ้าง ช่วยด้วย…”','ใบข้าว|“หนูไม่ได้หลับหรอกค่ะ… หนูแค่อยากอยู่ในอ้อมกอดแม่ให้นานอีกสักนิด”','ใบข้าว|“ครั้งนี้ไม่ต้องซ่อนแล้วนะคะ ไม่ต้องตามหาแล้ว แค่อยู่ตรงนี้ด้วยกัน”','แม่|“ไม่… ไม่ อย่าไปไหนนะลูก แม่พึ่งจำหนูได้เอง…”');
+  await D('มือเธอยกขึ้นแตะแก้มแม่ เบาเหมือนมือเด็ก ด้ายแดงที่ข้อมือเธอ ปลายอีกข้างผูกอยู่กับข้อมือของแม่มาตลอด','ใบข้าว|“เจอแล้ว… ดวงใจของหนู”','แล้วมือนั้นก็ตกลง');
+  await fade(1,1400);hideScene();A.setMode('none');await wait(800);
+  showScene('wall',8);A.setMode('sad');A.set({wind:.1});await fade(0,1200);
+  await D('สามวันต่อมา ผู้ใหญ่ชมกับตำรวจพังประตูกระท่อมเข้าไป เพราะยายหมูทอดไม่มาวางของที่ตลาดสามวันแล้ว','พบหญิงชรานั่งกอดศพหญิงสาวไว้บนตัก ถักเปียให้ศพอย่างเรียบร้อย ห่มเสื้อกันหนาวให้ ด้ายแดงเส้นเดียวผูกข้อมือทั้งสองคนไว้ด้วยกัน');
+  await D('ตำรวจ|“ยายครับ ยายจำได้ไหมครับ เกิดอะไรขึ้น”','ยายเจียน|“จำได้หมดค่ะ… ทุกอย่าง ชื่อฉันเจียน ลูกฉันชื่อใบข้าว ลูกฉันไม่ชอบผัก ชอบไข่ทอดที่สุดในโลก”','เธอยิ้มทั้งน้ำตา นี่คือสิ่งที่โหดร้ายที่สุด เธอไม่ลืมอีกแล้ว เธอจำได้ทุกเช้าที่เธอเคยวางไข่ต้มให้เด็กที่ไม่มีใครจำชื่อได้หน้าศาลหน้าหมู่บ้าน ทุกเช้า เป็นเวลายี่สิบปี','ยายเจียน|“ชู่… เบา ๆ นะพ่อ ลูกฉันเขาหลับอยู่ ฉันจะอยู่เฝ้า จนกว่าเขาจะตื่นมาเรียกแม่”','เธอลูบผมศพนั้น และยิ้มอย่างอ่อนโยน เธอไม่ได้บ้า เธอแค่ไม่เหลือใครให้ต้องคิดถึงอีกแล้ว เธอจึงอยู่กับเขา และฮัมเพลงเบา ๆ ให้ฟังจนเช้าวันที่สาม','เช้าวันนั้น เธอหลับไปทั้งที่ยังกอดลูกอยู่ และไม่ตื่นขึ้นมาอีก');
+  SFX.scratch();await D('บนผนังข้างตัวเธอ ใต้รอยเล็บเก่านับพันที่เขียนว่า “ฉันมีลูก” มีรอยใหม่อยู่บรรทัดเดียว','“แม่ไม่ลืมแล้วนะลูก — แม่อยู่ตรงนี้แล้ว”');
+  await D('ที่ศาลหน้าหมู่บ้าน เช้าวันถัดมา เด็กชายต้อมวางข้าวสวยกับไข่ต้มใหม่ แต่ครั้งนี้วางสองชุด','เขาไม่รู้หรอกว่าใครเคยวางของเซ่นทุกเช้าตลอดยี่สิบปี แต่เขารู้ว่าครั้งนี้ ความคิดถึงของสองคนได้เจอกันแล้ว');
+  await fade(1,1800);hideScene();A.setMode('none');A.set({});Store.clear();G.mode='title';G.map=null;setQuest('');
+  await fade(0,1);uiShow(`<h1>${L('จบ','The End')}</h1><p>“เจอแล้ว… ดวงใจของหนู”</p><p class="dim">ขอบคุณที่เล่น “ซ่อนแอบ” จนจบ<br>เนื้อเรื่องต้นฉบับ: ผู้ใช้ · ภาพ เสียง และเกม: สร้างด้วยโค้ดทั้งหมด</p><button class="btn px" id="bAg">กลับหน้าแรก</button>`);$('ui').style.background='#000';
+  $('bAg').onclick=()=>{uiHide();toTitle()};
+}
+/*@@MORE@@*/
 resize();loadLook();requestAnimationFrame(frame);toTitle();
 
 </script></body></html>
